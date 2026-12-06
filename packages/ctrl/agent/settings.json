@@ -11,7 +11,7 @@
 	"compaction": {
 		"enabled": true,
 		"modelOverrides": {
-			"anthropic/claude-haiku-5-5": { "reserveTokens": 880000, "keepRecentTokens": 20000 },
+			"anthropic/claude-haiku-5-5": { "reserveTokens": 800000, "keepRecentTokens": 40000 },
 			"opencode-go/deepseek-v4.1-flash": { "reserveTokens": 800000, "keepRecentTokens": 40000 }
 		}
 	}

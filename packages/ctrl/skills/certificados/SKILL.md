@@ -1,6 +1,6 @@
 ---
 name: certificados
-description: Find, send or prepare certificados de avance, for this obra's subcontratos or for the obra itself. Read it before any work with a certificado or an acta de medición, such as how much is certified, sending one, or armar or checking a certificado from an acta. It has the rules for quantities, avance and totals.
+description: Find, send or prepare certificados de avance for this obra's subcontratos. Read it before any work with a certificado or an acta de medición, such as how much is certified, sending one, or armar or checking a certificado from an acta. It has the rules for quantities, avance and totals.
 ---
 
 # Certificados
@@ -18,4 +18,4 @@ Numbers in these documents are Paraguayan: the dot separates thousands and the c
 2. The acta measures this period. Previous = the sum over the earlier certificados; avance acumulado = (previous + acta) / contracted. Partial quantities and quantities that repeat an earlier period are normal.
 3. Follow the criteria of the earlier certificados: rounding, which discounts apply and on what, how a rubro that reaches 100% is closed, the layout of the totals. Where the contrato says otherwise, say so in the observations and don't change the criteria.
 4. Leave a rubro out as observed only when it can't be certified as written, and give the numbers: it would pass the contracted quantity, it isn't in the contrato, or the quantity contradicts its own row or the contract. A doubt the documents can settle is not a reason: settle it.
-5. Before answering, the script prints "acta N rubros = C certified + O observed" and asserts: every rubro of the acta is in exactly one of the two lists; monto bruto = the sum of the certified montos; acumulado = the brutos of the earlier certificados + this one; neto = bruto minus the discounts; no avance over 100%. Fix what fails and run it again.
+5. Before answering, the script prints "acta N rubros = C certified + O observed" and asserts: every rubro of the acta is in exactly one of the two lists; monto bruto = the sum of the certified montos; acumulado = the brutos of the earlier certificados + this one; neto = bruto minus the discounts; no avance over 100%. When armando, fix what fails and run it again. When checking an existing certificado, a failed assert is a finding: report it with its numbers and don't correct the certificado.

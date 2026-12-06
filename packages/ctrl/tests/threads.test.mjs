@@ -1,4 +1,4 @@
-// The coordinator's threads against a mock ctrl-agent: a thread runs on OpenCode Go without the
+// The coordinator's threads against a mock ctrl-agent: a thread runs on Haiku without the
 // thread tools and reports to /agent/thread-done; the fifth is refused; a stopped one still reports.
 // Run: CTRL_PI_BIN=<path to pi 1.8.0> node --test packages/ctrl/tests/*.test.mjs
 import assert from "node:assert/strict";
@@ -27,15 +27,15 @@ const obraDb = (home) => new DatabaseSync(join(home, ".ctrl", "obra.db"));
 const coordinatorMock = (thread) =>
 	startMockCtrl({
 		reply: (call) => {
-			if (call.provider === "opencode-go") return thread(call);
 			const last = lastUserText(call.body);
+			if (last.startsWith("[hilo ")) return thread(call);
 			if (last.includes("arrancá")) return { tool: { name: "thread_start", input: { name: "factura-ana-1", brief: "Cargá la factura de ~/work/inbox/f.jpg" } } };
 			if (last.includes("pará")) return { tool: { name: "thread_stop", input: { name: "factura-ana-1" } } };
 			return { text: `coordinador: ${last.slice(0, 200)}` };
 		},
 	});
 
-test("a thread runs on OpenCode Go without the thread tools and reports with the turn's ticket", async () => {
+test("a thread runs on Haiku without the thread tools and reports with the turn's ticket", async () => {
 	const home = mkdtempSync(join(tmpdir(), "ctrl-threads-"));
 	const mock = await coordinatorMock(() => ({ text: "Factura 001-002-0000123 cargada." }));
 	try {
@@ -48,8 +48,9 @@ test("a thread runs on OpenCode Go without the thread tools and reports with the
 		assert.equal(report.report, "Factura 001-002-0000123 cargada.");
 		assert.equal(report.auth, "Bearer ctrl1.test.token");
 		assert.match(report.run, /^[0-9a-f-]{36}$/);
-		const threadCall = mock.calls.find((c) => c.provider === "opencode-go");
-		assert.equal(threadCall.body.model, "deepseek-v4.1-flash");
+		const threadCall = mock.calls.find((c) => lastUserText(c.body).startsWith("[hilo "));
+		assert.equal(threadCall.provider, "anthropic");
+		assert.equal(threadCall.body.model, "claude-haiku-5-5");
 		const tools = declaredTools(threadCall.body);
 		assert.ok(tools.includes("bash"));
 		for (const name of ["thread_start", "thread_send", "thread_stop", "thread_list", "send_file"]) assert.ok(!tools.includes(name), name);
@@ -81,7 +82,7 @@ test("a fifth running thread is refused", async () => {
 		const turn = await runTurn(home, mock.url, { text: "arrancá" });
 		assert.equal(turn.code, 0, turn.err);
 		assert.match(turn.out.text, /4 threads are running, the most at once/);
-		assert.ok(!mock.calls.some((c) => c.provider === "opencode-go"));
+		assert.ok(!mock.calls.some((c) => lastUserText(c.body).startsWith("[hilo ")));
 	} finally {
 		await mock.close();
 	}
@@ -96,7 +97,7 @@ test("a thread stopped mid-run still reports how far it got", async () => {
 	const mock = await coordinatorMock(() => held);
 	try {
 		assert.equal((await runTurn(home, mock.url, { text: "arrancá", ticket: "ticket-2" })).code, 0);
-		await until(() => mock.calls.some((c) => c.provider === "opencode-go"), "the thread's model call");
+		await until(() => mock.calls.some((c) => lastUserText(c.body).startsWith("[hilo ")), "the thread's model call");
 		const stop = await runTurn(home, mock.url, { text: "pará" });
 		assert.equal(stop.code, 0, stop.err);
 		assert.match(stop.out.text, /Stopping factura-ana-1/);

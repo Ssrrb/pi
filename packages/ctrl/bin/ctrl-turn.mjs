@@ -31,8 +31,11 @@ const field = (value) => String(value ?? "").replace(/[\r\n[\]"]+/g, " ").trim()
  */
 const promptFor = (input) => {
 	if (input.kind === "report") {
-		// The reminder rides outside the quoted report: in the A/B the coordinator answered a report without saving anything
-		return `[informe de ${field(input.thread)}] ${JSON.stringify(input.text ?? "")}\n(Before you answer: add to your notes the facts of this report a later request will need, one line each with source and date.)`;
+		const head = `[${field(input.date)} · informe de ${field(input.thread)}] ${JSON.stringify(input.text ?? "")}`;
+		// A stopped or failed run's figures are partial: nothing from it belongs in the memory
+		if (/^(Detenido|Falló)/.test(input.text ?? "")) return head;
+		// Outside the quoted report: in the A/B the coordinator answered a report without saving anything
+		return `${head}\n(Once the report checks out, add to your notes the facts a later request will need, one line each with source and date.)`;
 	}
 	const files = (input.attachments ?? []).map((path) => `(adjunto: ${JSON.stringify(path)})`).join(" ");
 	return `[${field(input.date)} · ${field(input.platform)}, ${field(input.chat)}] ${field(input.sender)}: ${JSON.stringify(input.text ?? "")}${files ? ` ${files}` : ""}`;
