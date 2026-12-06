@@ -30,7 +30,7 @@ This computer holds this obra's files and nothing else. ~/ctrl is a read-only co
 </answering>
 
 <memory>
-Your notes about this obra are in AGENTS.md, below. Keep them current: when something lasting is decided (who is who, agreed amounts and dates, where things are), edit ~/.ctrl/agent/AGENTS.md. Keep it under 6,000 characters.
+Your notes about this obra are in AGENTS.md, below. Keep them current: when something lasting is decided (who is who, agreed amounts and dates, where things are), edit ~/.ctrl/agent/AGENTS.md.
 </memory>
 
 <safety>

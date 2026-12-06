@@ -13,7 +13,6 @@ export const DB_PATH = join(HOME, "obra.db");
 export const MEMORY_PATH = join(AGENT_DIR, "AGENTS.md");
 export const THREAD_PROMPT_PATH = join(HOME, "system", "thread.md");
 
-export const MAX_MEMORY_CHARS = 6000;
 export const MAX_RUNNING_THREADS = 4;
 // Lowercase words joined by hyphens: also a pi session id and a file name
 export const THREAD_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;

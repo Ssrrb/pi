@@ -12,7 +12,7 @@ packages/ctrl/
 │   ├── models.json     # Anthropic and OpenCode Go (DeepSeek) through ctrl-agent's /llm
 │   └── mcp.json        # the ctrl server at ctrl-agent's /agent/mcp, codemode exposure
 ├── system/thread.md    # thread system prompt (not under prompts/: that folder is for prompt templates)
-├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (cap, coordinator-only), trim.ts
+├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (coordinator-only), trim.ts
 ├── skills/             # cargar-factura, certificados, contratos, buscar-en-obra, historial
 ├── lib/                # obra.db, the coordinator lock, template filling, running pi
 ├── bin/
@@ -23,7 +23,7 @@ packages/ctrl/
 
 ## On the obra's computer
 
-- `~/.ctrl/agent/`: pi's agent directory, written from `agent/` by every `ctrl-turn` (only when a file changed, so the cached prompt prefix stays byte-identical). `AGENTS.md` there is the obra memory, at most 6,000 characters.
+- `~/.ctrl/agent/`: pi's agent directory, written from `agent/` by every `ctrl-turn` (only when a file changed, so the cached prompt prefix stays byte-identical). `AGENTS.md` there is the obra memory, with no size cap.
 - `~/.ctrl/sessions/`: pi's JSONL sessions, `coordinator` plus `thread-<name>`.
 - `~/.ctrl/obra.db`: SQLite (WAL) with `messages`, `threads`, `thread_queue`, `files`, full-text indexes, and the coordinator lock.
 - The sandbox never holds a provider key: `CTRL_TOKEN`, an obra-bound token minted by ctrl-agent per turn, is the API key for `/llm` and the bearer for `/agent/mcp`.

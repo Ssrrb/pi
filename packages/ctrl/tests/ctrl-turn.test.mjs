@@ -1,4 +1,4 @@
-// ctrl-turn against a mock ctrl-agent: the reply, the obra.db log, the memory cap and the obra lock.
+// ctrl-turn against a mock ctrl-agent: the reply, the obra.db log, the memory and the obra lock.
 // Run: CTRL_PI_BIN=<path to pi 1.8.0> node --test packages/ctrl/tests/*.test.mjs
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -46,55 +46,20 @@ test("a turn answers through the agent's /llm and logs both messages", async () 
 	}
 });
 
-test("a memory write past the cap is undone and the model is told", async () => {
+test("a memory of any size is saved and carried into the next run", async () => {
 	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
-	let toolResult = "";
+	const big = `- Ana es la jefa de obra\n${"x".repeat(7000)}\n`;
 	const mock = await startMockCtrl({
-		reply: ({ body }) => {
-			const last = lastUserText(body);
-			if (last.includes("guardá mucho")) return { tool: { name: "write", input: { path: "~/.ctrl/agent/AGENTS.md", content: "x".repeat(7000) } } };
-			if (last.includes("guardá poco")) return { tool: { name: "write", input: { path: "~/.ctrl/agent/AGENTS.md", content: "- Ana es la jefa de obra\n" } } };
-			toolResult = last;
-			return { text: "listo" };
-		},
+		reply: ({ body }) =>
+			lastUserText(body).includes("guardá") ? { tool: { name: "write", input: { path: "@~/.ctrl/agent/AGENTS.md", content: big } } } : { text: "listo" },
 	});
 	try {
-		const memory = join(home, ".ctrl", "agent", "AGENTS.md");
-		const big = await runTurn(home, mock.url, { text: "guardá mucho" });
-		assert.equal(big.code, 0, big.err);
-		assert.match(toolResult, /Not saved: the obra memory would be 7000 characters/);
-		assert.equal(readFileSync(memory, "utf8"), "");
-		const small = await runTurn(home, mock.url, { text: "guardá poco" });
-		assert.equal(small.code, 0, small.err);
-		assert.equal(readFileSync(memory, "utf8"), "- Ana es la jefa de obra\n");
-		// The next run carries the memory: pi keeps the session's first system prompt for the cache and
-		// sends the changed section as a message
+		const saved = await runTurn(home, mock.url, { text: "guardá" });
+		assert.equal(saved.code, 0, saved.err);
+		assert.equal(readFileSync(join(home, ".ctrl", "agent", "AGENTS.md"), "utf8"), big);
+		// pi keeps the session's first system prompt for the cache and sends the changed section as a message
 		await runTurn(home, mock.url, { text: "hola" });
 		assert.match(JSON.stringify(mock.calls.at(-1).body.messages), /Updated system prompt section[^]*Ana es la jefa de obra/);
-	} finally {
-		await mock.close();
-	}
-});
-
-test("a shell append that grows the memory past the cap is undone too", async () => {
-	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
-	let toolResult = "";
-	const mock = await startMockCtrl({
-		reply: ({ body }) => {
-			const last = lastUserText(body);
-			if (last.includes("primero")) return { tool: { name: "write", input: { path: "@~/.ctrl/agent/AGENTS.md", content: "- base\n" } } };
-			if (last.includes("anexá")) return { tool: { name: "bash", input: { command: "head -c 7000 /dev/zero | tr '\\0' y >> ~/.ctrl/agent/AGENTS.md" } } };
-			toolResult = last;
-			return { text: "listo" };
-		},
-	});
-	try {
-		const memory = join(home, ".ctrl", "agent", "AGENTS.md");
-		assert.equal((await runTurn(home, mock.url, { text: "primero" })).code, 0);
-		assert.equal(readFileSync(memory, "utf8"), "- base\n");
-		assert.equal((await runTurn(home, mock.url, { text: "anexá" })).code, 0);
-		assert.match(toolResult, /Not saved: the obra memory would be 7007 characters/);
-		assert.equal(readFileSync(memory, "utf8"), "- base\n");
 	} finally {
 		await mock.close();
 	}
