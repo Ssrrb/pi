@@ -46,17 +46,23 @@ test("a turn answers through the agent's /llm and logs both messages", async () 
 	}
 });
 
-test("a memory of any size is saved and carried into the next run", async () => {
+test("a memory past the budget is kept, the coordinator is reminded to prune, and the next run carries it", async () => {
 	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
 	const big = `- Ana es la jefa de obra\n${"x".repeat(7000)}\n`;
+	let toolResult = "";
 	const mock = await startMockCtrl({
-		reply: ({ body }) =>
-			lastUserText(body).includes("guardá") ? { tool: { name: "write", input: { path: "@~/.ctrl/agent/AGENTS.md", content: big } } } : { text: "listo" },
+		reply: ({ body }) => {
+			const last = lastUserText(body);
+			if (last.includes("guardá")) return { tool: { name: "write", input: { path: "@~/.ctrl/agent/AGENTS.md", content: big } } };
+			toolResult ||= last;
+			return { text: "listo" };
+		},
 	});
 	try {
 		const saved = await runTurn(home, mock.url, { text: "guardá" });
 		assert.equal(saved.code, 0, saved.err);
 		assert.equal(readFileSync(join(home, ".ctrl", "agent", "AGENTS.md"), "utf8"), big);
+		assert.match(toolResult, /obra memory is now \d+ bytes[^]*short index/);
 		// pi keeps the session's first system prompt for the cache and sends the changed section as a message
 		await runTurn(home, mock.url, { text: "hola" });
 		assert.match(JSON.stringify(mock.calls.at(-1).body.messages), /Updated system prompt section[^]*Ana es la jefa de obra/);

@@ -10,6 +10,8 @@ export const AGENT_DIR = join(HOME, "agent");
 export const SESSIONS_DIR = join(HOME, "sessions");
 export const THREADS_DIR = join(HOME, "threads");
 export const DB_PATH = join(HOME, "obra.db");
+// Past this the coordinator is reminded to prune the memory; nothing is cut
+export const MEMORY_BUDGET = 6000;
 export const MEMORY_PATH = join(AGENT_DIR, "AGENTS.md");
 export const THREAD_PROMPT_PATH = join(HOME, "system", "thread.md");
 
