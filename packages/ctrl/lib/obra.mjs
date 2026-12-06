@@ -121,8 +121,18 @@ export const procOf = (pid) => {
 	}
 };
 
-/** Whether the process a procOf() value names is still running. */
-export const procAlive = (proc) => typeof proc === "string" && procOf(Number.parseInt(proc, 10)) === proc;
+/** Whether the process a procOf() value names is still running. Without /proc (macOS), by pid only. */
+export const procAlive = (proc) => {
+	if (typeof proc !== "string") return false;
+	const pid = Number.parseInt(proc, 10);
+	if (proc.includes(":")) return procOf(pid) === proc;
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return error.code === "EPERM";
+	}
+};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

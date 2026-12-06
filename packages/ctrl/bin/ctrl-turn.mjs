@@ -31,7 +31,7 @@ const field = (value) => String(value ?? "").replace(/[\r\n[\]"]+/g, " ").trim()
  */
 const promptFor = (input) => {
 	if (input.kind === "report") return `[informe de ${field(input.thread)}] ${JSON.stringify(input.text ?? "")}`;
-	const files = (input.attachments ?? []).map((path) => `(adjunto: ${field(path)})`).join(" ");
+	const files = (input.attachments ?? []).map((path) => `(adjunto: ${JSON.stringify(path)})`).join(" ");
 	return `[${field(input.date)} · ${field(input.platform)}, ${field(input.chat)}] ${field(input.sender)}: ${JSON.stringify(input.text ?? "")}${files ? ` ${files}` : ""}`;
 };
 
