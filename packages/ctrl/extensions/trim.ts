@@ -13,10 +13,22 @@ const TAIL_LINES = 60;
 // Kept a week: long enough for a thread to come back to an output, short enough not to fill the disk
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Threads share the folder: a file another one removed meanwhile is skipped
 const pruneOld = (dir: string) => {
 	for (const name of readdirSync(dir)) {
-		const path = join(dir, name);
-		if (Date.now() - statSync(path).mtimeMs > KEEP_MS) rmSync(path, { force: true });
+		const stat = statSync(join(dir, name), { throwIfNoEntry: false });
+		if (stat?.isFile() && Date.now() - stat.mtimeMs > KEEP_MS) rmSync(join(dir, name), { force: true });
+	}
+};
+
+/** Copies pi's saved output, or false when it is gone (a cleaned temp folder). */
+const copied = (from: string | undefined, to: string) => {
+	if (!from) return false;
+	try {
+		copyFileSync(from, to);
+		return true;
+	} catch {
+		return false;
 	}
 };
 
@@ -41,11 +53,10 @@ export default function trim(pi: ExtensionAPI) {
 		const file = join(dir, `${Date.now()}-${event.toolCallId.replace(/[^\w-]/g, "_")}.txt`);
 		// pi already saved the whole output when it cut it to its own limit (2000 lines, 50 KB), in the
 		// OS temp folder: copied here, where it outlasts a restart as long as the note naming it
-		const saved = event.details?.fullOutputPath;
-		if (saved) copyFileSync(saved, file);
-		else writeFileSync(file, text);
+		const saved = copied(event.details?.fullOutputPath, file);
+		if (!saved) writeFileSync(file, text);
 		// Without pi's file, only what pi kept could be saved
-		const whole = Boolean(saved) || !event.details?.truncation;
+		const whole = saved || !event.details?.truncation;
 		return { content: [{ type: "text", text: trimmed(text, file, whole) }] };
 	});
 }

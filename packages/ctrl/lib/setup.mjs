@@ -1,6 +1,6 @@
 // Writes the obra's agent home (~/.ctrl/agent and ~/.ctrl/system) from the packaged templates.
 // Runs at the start of every turn: cheap, and a new image's prompts and settings apply at once.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENT_DIR, fill, MEMORY_PATH, THREAD_PROMPT_PATH } from "./obra.mjs";
@@ -17,8 +17,12 @@ const writeIfChanged = (path, content) => {
 	if (existsSync(path) && readFileSync(path, "utf8") === content) return;
 	mkdirSync(dirname(path), { recursive: true });
 	const temp = `${path}.${process.pid}.tmp`;
-	writeFileSync(temp, content);
-	renameSync(temp, path);
+	try {
+		writeFileSync(temp, content);
+		renameSync(temp, path);
+	} finally {
+		rmSync(temp, { force: true });
+	}
 };
 
 /** Fills the templates for this obra and gateway. Never touches the obra memory beyond creating it. */

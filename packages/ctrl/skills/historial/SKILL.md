@@ -25,7 +25,7 @@ Examples:
 select at, sender, substr(text, 1, 200) from messages where date(at, '-3 hours') = date('now', '-3 hours', '-1 day') order by at;
 -- Invoices mentioned in the last 7 days
 select m.at, m.sender, substr(m.text, 1, 200) from messages_fts f join messages m on m.id = f.rowid
-where messages_fts match 'factura*' and m.at >= datetime('now', '-7 days') order by m.at;
+where messages_fts match 'factura*' and datetime(m.at) >= datetime('now', '-7 days') order by m.at;
 -- Thread reports about a supplier
 select name, substr(report, 1, 300) from reports_fts where reports_fts match 'ferreteria';
 ```
