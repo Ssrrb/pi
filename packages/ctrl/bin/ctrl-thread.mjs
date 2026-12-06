@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { now, openDb, procOf, THREAD_PROMPT_PATH, transaction } from "../lib/obra.mjs";
 import { runPi } from "../lib/pi.mjs";
 
-const THREAD_MODEL = "opencode-go/deepseek-v4.1-flash";
+const THREAD_MODEL = "anthropic/claude-haiku-5-5";
 const name = process.argv[2];
 const db = openDb();
 

@@ -30,7 +30,10 @@ const field = (value) => String(value ?? "").replace(/[\r\n[\]"]+/g, " ").trim()
  * Text and reports are JSON-quoted, so no one can write a line that passes for another message.
  */
 const promptFor = (input) => {
-	if (input.kind === "report") return `[informe de ${field(input.thread)}] ${JSON.stringify(input.text ?? "")}`;
+	if (input.kind === "report") {
+		// The reminder rides outside the quoted report: in the A/B the coordinator answered a report without saving anything
+		return `[informe de ${field(input.thread)}] ${JSON.stringify(input.text ?? "")}\n(Before you answer: add to your notes the facts of this report a later request will need, one line each with source and date.)`;
+	}
 	const files = (input.attachments ?? []).map((path) => `(adjunto: ${JSON.stringify(path)})`).join(" ");
 	return `[${field(input.date)} · ${field(input.platform)}, ${field(input.chat)}] ${field(input.sender)}: ${JSON.stringify(input.text ?? "")}${files ? ` ${files}` : ""}`;
 };
