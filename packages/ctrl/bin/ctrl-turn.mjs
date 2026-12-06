@@ -33,7 +33,7 @@ const promptFor = (input) => {
 	if (input.kind === "report") {
 		const head = `[${field(input.date)} · informe de ${field(input.thread)}] ${JSON.stringify(input.text ?? "")}`;
 		// A stopped or failed run's figures are partial: nothing from it belongs in the memory
-		if (/^(Detenido|Falló)/.test(input.text ?? "")) return head;
+		if (/^(Falló: |Detenido(: | antes de terminar\.))/.test(input.text ?? "")) return head;
 		// Outside the quoted report: in the A/B the coordinator answered a report without saving anything
 		return `${head}\n(Once the report checks out, add to your notes the facts a later request will need, one line each with source and date.)`;
 	}

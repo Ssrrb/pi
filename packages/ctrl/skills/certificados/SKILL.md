@@ -1,6 +1,6 @@
 ---
 name: certificados
-description: Find, send or prepare certificados de avance for this obra's subcontratos. Read it before any work with a certificado or an acta de medición, such as how much is certified, sending one, or armar or checking a certificado from an acta. It has the rules for quantities, avance and totals.
+description: Find, send, prepare or check certificados de avance, the obra's own or its subcontratos'. Read it before any work with a certificado or an acta de medición, such as how much is certified, sending one, or armar or checking a certificado from an acta. It has the rules for quantities, avance and totals.
 ---
 
 # Certificados

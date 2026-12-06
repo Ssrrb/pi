@@ -46,6 +46,24 @@ test("a turn answers through the agent's /llm and logs both messages", async () 
 	}
 });
 
+test("a report turn is dated and reminds to save its facts, unless the run failed or stopped", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
+	const mock = await startMockCtrl({ reply: () => ({ text: "ok" }) });
+	try {
+		for (const text of ["Certificado 9 listo: bruto 172.791.808", "Falló: pi exited with 1", "Detenido antes de terminar.\nÚltimo avance:\nx"]) {
+			const { code, err } = await runTurn(home, mock.url, { kind: "report", thread: "cert-9", text });
+			assert.equal(code, 0, err);
+		}
+		const prompts = mock.calls.map((c) => lastUserText(c.body));
+		assert.match(prompts[0], /^\[2026-12-06 · informe de cert-9\] "Certificado 9 listo/);
+		assert.match(prompts[0], /add to your notes/);
+		assert.doesNotMatch(prompts[1], /add to your notes/);
+		assert.doesNotMatch(prompts[2], /add to your notes/);
+	} finally {
+		await mock.close();
+	}
+});
+
 test("a memory past the budget is kept, the coordinator is reminded to prune, and the next run carries it", async () => {
 	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
 	const big = `- Ana es la jefa de obra\n${"x".repeat(7000)}\n`;

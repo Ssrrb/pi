@@ -64,7 +64,9 @@ const postReport = async (report) => {
 	const url = `${process.env.CTRL_AGENT_URL}/agent/thread-done`;
 	// One id per report, the same on every attempt: ctrl-agent answers a report once
 	const run = randomUUID();
-	const text = report.length > MAX_REPORT_CHARS ? `[…]\n${report.slice(-MAX_REPORT_CHARS)}` : report;
+	// A cut keeps the status line ("Falló: …", "Detenido…") that ctrl-turn reads
+	const status = /^(Falló: |Detenido)/.test(report) ? `${report.split("\n", 1)[0].slice(0, 300)}\n` : "";
+	const text = report.length > MAX_REPORT_CHARS ? `${status}[…]\n${report.slice(-MAX_REPORT_CHARS)}` : report;
 	for (let attempt = 1; attempt <= 3; attempt++) {
 		try {
 			const res = await fetch(url, {
