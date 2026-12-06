@@ -146,18 +146,25 @@ test("a long output keeps its first 50 KB in whole lines, and says from which li
 	// 70 KB of long rows, like a certificado's tables: pi alone would keep only the end
 	const text = await bashResult(rows(700));
 	assert.match(text, /^1 0+\n2 0+\n/);
-	assert.ok(text.length < 52_000, `kept ${text.length} characters`);
+	assert.ok(text.length < 57_000, `kept ${text.length} characters`);
 	const [, file, line] = text.match(/The full output is in (\S+): read on from line (\d+)/) ?? [];
 	assert.ok(file, text.slice(-500));
 	const all = readFileSync(file, "utf8").trim().split("\n");
 	assert.equal(all.length, 700);
 	// The line it says to read on from is the first one not shown
 	assert.match(text, new RegExp(`\\n${Number(line) - 1} 0+\\n\\[…`));
+	// and the last lines, where a verdict would be
+	assert.match(text, /…\]\n(\d+ 0+\n)+700 0+\n?$/);
 });
 
 test("a failed command's exit code survives", async () => {
-	assert.match(await bashResult(`${rows(300)}; exit 3`), /\n300 0+\n*Command exited with code 3\s*$/);
-	assert.match(await bashResult(`${rows(700)}; exit 3`), /…\]\n*Command exited with code 3\s*$/);
+	assert.match(await bashResult("seq 1 3000; exit 3"), /\n3000\n*Command exited with code 3\s*$/);
+	assert.match(await bashResult(`${rows(700)}; exit 3`), /\n700 0+\n*Command exited with code 3\s*$/);
+});
+
+test("one line longer than 50 KB says to read on by byte", async () => {
+	const text = await bashResult("head -c 80000 /dev/zero | tr '\\0' x");
+	assert.match(text, /its first line is cut at byte 51200: read on with `tail -c \+51201 /);
 });
 
 test("a turn that fails prints an error and exits 1", async () => {
