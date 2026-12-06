@@ -1,0 +1,12 @@
+{
+	"mcpServers": {
+		"ctrl": {
+			"url": "{{CTRL_AGENT_URL}}/agent/mcp",
+			"headers": { "Authorization": "Bearer ${CTRL_TOKEN}" },
+			"description": "Ctrl+ for this obra: purchases (facturas, remisiones, ordenes), contracts, certificados, the company catalog, searching the obra's files and saving into its Carpeta compartida",
+			"exposure": "codemode",
+			"toolExposure": { "searchObra": "direct", "saveToCarpeta": "direct" },
+			"timeout": 120
+		}
+	}
+}

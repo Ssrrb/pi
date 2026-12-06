@@ -1,0 +1,28 @@
+// Writes the obra's agent home (~/.ctrl/agent and ~/.ctrl/system) from the packaged templates.
+// Runs at the start of every turn: cheap, and a new image's prompts and settings apply at once.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { AGENT_DIR, fill, MEMORY_PATH, THREAD_PROMPT_PATH } from "./obra.mjs";
+
+export const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+const AGENT_FILES = ["SYSTEM.md", "settings.json", "models.json", "mcp.json"];
+
+/** Writes a file only when its content changed, so pi's cached prompt prefix stays byte-identical. */
+const writeIfChanged = (path, content) => {
+	if (existsSync(path) && readFileSync(path, "utf8") === content) return;
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, content);
+};
+
+/** Fills the templates for this obra and gateway. Never touches the obra memory beyond creating it. */
+export const setupAgentHome = ({ codigo, nombre, agentUrl }) => {
+	if (!agentUrl) throw new Error("agentUrl is required");
+	const values = { codigo, nombre, CTRL_AGENT_URL: agentUrl.replace(/\/+$/, ""), CTRL_PACKAGE: PACKAGE_DIR };
+	for (const file of AGENT_FILES) {
+		writeIfChanged(join(AGENT_DIR, file), fill(readFileSync(join(PACKAGE_DIR, "agent", file), "utf8"), values));
+	}
+	writeIfChanged(THREAD_PROMPT_PATH, fill(readFileSync(join(PACKAGE_DIR, "system", "thread.md"), "utf8"), values));
+	if (!existsSync(MEMORY_PATH)) writeFileSync(MEMORY_PATH, "");
+};

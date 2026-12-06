@@ -1,0 +1,18 @@
+{
+	"defaultProvider": "anthropic",
+	"defaultModel": "claude-haiku-5-5",
+	"defaultThinkingLevel": "low",
+	"defaultTools": ["+codemode", "+tool_search"],
+	"codemode": { "mode": "on" },
+	"cacheWarming": "off",
+	"quietStartup": true,
+	"enableSkillCommands": false,
+	"packages": ["{{CTRL_PACKAGE}}"],
+	"compaction": {
+		"enabled": true,
+		"modelOverrides": {
+			"anthropic/claude-haiku-5-5": { "reserveTokens": 880000, "keepRecentTokens": 20000 },
+			"opencode-go/deepseek-v4.1-flash": { "reserveTokens": 800000, "keepRecentTokens": 40000 }
+		}
+	}
+}

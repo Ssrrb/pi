@@ -1,0 +1,87 @@
+#!/usr/bin/env -S node --no-warnings=ExperimentalWarning
+// One coordinator turn. Reads a JSON message on stdin, logs it to obra.db, runs the coordinator's pi
+// session under the obra lock, and prints {"text", "files"}: the reply and the files it chose to send.
+//
+// stdin: {
+//   kind: "message" | "report",
+//   text, date ("2026-12-06"), platform ("WhatsApp"), chat ("grupo TN-12"), sender, senderId,
+//   attachments: ["/home/daytona/work/inbox/factura-1.jpg"],
+//   thread (kind "report": the thread's name),
+//   ticket (opaque; handed to threads so their report returns to this chat),
+//   obra: { codigo, nombre }, agentUrl
+// }
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { HOME, logMessage, openDb, withCoordinatorLock } from "../lib/obra.mjs";
+import { runPi } from "../lib/pi.mjs";
+import { setupAgentHome } from "../lib/setup.mjs";
+
+const readStdin = async () => {
+	const chunks = [];
+	for await (const chunk of process.stdin) chunks.push(chunk);
+	return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+};
+
+/**
+ * The message as the coordinator sees it: who, where and which day ride at the top; never the time.
+ * The text is JSON-quoted, so no one can write a line that passes for another member's message.
+ */
+const promptFor = (input) => {
+	if (input.kind === "report") return `[informe de ${input.thread}]\n${input.text}`;
+	const files = (input.attachments ?? []).map((path) => `(adjunto: ${path})`).join(" ");
+	return `[${input.date} · ${input.platform}, ${input.chat}] ${input.sender}: ${JSON.stringify(input.text ?? "")}${files ? ` ${files}` : ""}`;
+};
+
+const readOutbox = (path) =>
+	existsSync(path)
+		? readFileSync(path, "utf8")
+				.split("\n")
+				.filter(Boolean)
+				.map((line) => JSON.parse(line))
+		: [];
+
+const main = async () => {
+	const input = await readStdin();
+	setupAgentHome({ ...input.obra, agentUrl: input.agentUrl });
+	const db = openDb();
+	logMessage(db, {
+		platform: input.platform,
+		chat: input.chat,
+		sender: input.kind === "report" ? input.thread : input.sender,
+		senderId: input.senderId,
+		role: input.kind === "report" ? "report" : "user",
+		text: input.text ?? "",
+		attachments: input.attachments,
+	});
+	for (const path of input.attachments ?? []) {
+		db.prepare("insert into files (path, origin, at) values (?, 'chat', ?)").run(path, new Date().toISOString());
+	}
+
+	mkdirSync(join(HOME, "outbox"), { recursive: true });
+	const outbox = join(HOME, "outbox", `${process.pid}.jsonl`);
+	rmSync(outbox, { force: true });
+	const reply = await withCoordinatorLock(db, () =>
+		runPi({
+			args: ["--session-id", "coordinator"],
+			prompt: promptFor(input),
+			env: {
+				CTRL_ROLE: "coordinator",
+				// Threads started in this turn post their report here
+				CTRL_AGENT_URL: input.agentUrl,
+				CTRL_OUTBOX: outbox,
+				CTRL_TICKET: input.ticket ?? "",
+				CTRL_CHAT: input.chat ?? "",
+				CTRL_REQUESTER: input.kind === "report" ? "" : (input.sender ?? ""),
+			},
+		}),
+	);
+	const files = readOutbox(outbox);
+	rmSync(outbox, { force: true });
+	logMessage(db, { platform: input.platform, chat: input.chat, role: "assistant", text: reply.text });
+	process.stdout.write(`${JSON.stringify({ text: reply.text, files })}\n`);
+};
+
+main().catch((error) => {
+	process.stdout.write(`${JSON.stringify({ error: error instanceof Error ? error.message : String(error) })}\n`);
+	process.exit(1);
+});

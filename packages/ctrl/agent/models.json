@@ -1,0 +1,13 @@
+{
+	"providers": {
+		"anthropic": {
+			"baseUrl": "{{CTRL_AGENT_URL}}/llm/anthropic",
+			"apiKey": "$CTRL_TOKEN",
+			"compat": { "supportsMessageThreads": true }
+		},
+		"opencode-go": {
+			"baseUrl": "{{CTRL_AGENT_URL}}/llm/opencode-go",
+			"apiKey": "$CTRL_TOKEN"
+		}
+	}
+}
