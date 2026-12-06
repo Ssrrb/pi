@@ -154,6 +154,11 @@ test("only a runaway bash result is cut, with the full output kept in a file", a
 	assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 5000);
 });
 
+test("a failed command's exit code survives the whole output", async () => {
+	const text = await bashResult(`${rows(700)}; exit 3`);
+	assert.match(text, /\n700 0+\n*Command exited with code 3\s*$/);
+});
+
 test("a turn that fails prints an error and exits 1", async () => {
 	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
 	const { code, out } = await runTurn(home, "http://127.0.0.1:9", { text: "hola" });
