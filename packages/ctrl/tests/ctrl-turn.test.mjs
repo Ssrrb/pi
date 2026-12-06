@@ -113,27 +113,45 @@ test("two turns of one obra run one after the other", async () => {
 	}
 });
 
-test("a bash result past the cap is trimmed, and the full output kept in a file", async () => {
+const rows = (n) => `awk 'BEGIN{for(i=1;i<=${n};i++) printf "%d %095d\\n", i, 0}'`;
+
+/** The text of the tool result the model got back for a bash command. */
+const bashResult = async (command) => {
 	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
 	let toolResult = "";
 	const mock = await startMockCtrl({
 		reply: ({ body }) => {
 			const last = lastUserText(body);
-			if (last.includes("listá")) return { tool: { name: "bash", input: { command: "seq 1 5000" } } };
+			if (last.includes("corré")) return { tool: { name: "bash", input: { command } } };
 			toolResult = last;
 			return { text: "listo" };
 		},
 	});
 	try {
-		const { code, err } = await runTurn(home, mock.url, { text: "listá" });
+		const { code, err } = await runTurn(home, mock.url, { text: "corré" });
 		assert.equal(code, 0, err);
-		assert.ok(toolResult.length < 9000, `kept ${toolResult.length} characters`);
-		const file = toolResult.match(/the full output is in (\S+) …/)?.[1];
-		assert.ok(file, toolResult.slice(0, 500));
-		assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 5000);
+		return toolResult;
 	} finally {
 		await mock.close();
 	}
+};
+
+test("a bash result past pi's 50 KB reaches the model whole", async () => {
+	// 70 KB of long rows, like a certificado's tables: pi alone would keep only the last 50 KB
+	const text = await bashResult(rows(700));
+	assert.match(text, /(^|\n)1 0+\n2 0+\n/);
+	assert.match(text, /\n700 0+/);
+	assert.ok(text.length > 60_000, `got ${text.length} characters`);
+});
+
+test("only a runaway bash result is cut, with the full output kept in a file", async () => {
+	const text = await bashResult(rows(5000));
+	assert.ok(text.length < 210_000, `kept ${text.length} characters`);
+	assert.match(text, /(^|\n)1 0+\n/);
+	assert.match(text, /\n5000 0+/);
+	const file = text.match(/the full output is in (\S+)\. Read/)?.[1];
+	assert.ok(file, text.slice(95_000, 105_000));
+	assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 5000);
 });
 
 test("a turn that fails prints an error and exits 1", async () => {

@@ -73,7 +73,8 @@ export const openDb = () => {
 	mkdirSync(HOME, { recursive: true });
 	const db = new DatabaseSync(DB_PATH);
 	// Threads and coordinator turns write at once: WAL lets readers through, the timeout queues writers
-	db.exec("pragma journal_mode = wal; pragma busy_timeout = 10000; pragma foreign_keys = on;");
+	// The timeout first: switching a new file to WAL takes a lock another opener may hold
+	db.exec("pragma busy_timeout = 10000; pragma journal_mode = wal; pragma foreign_keys = on;");
 	db.exec(SCHEMA);
 	return db;
 };

@@ -2,7 +2,7 @@
 	"defaultProvider": "anthropic",
 	"defaultModel": "claude-haiku-5-5",
 	"defaultThinkingLevel": "low",
-	"defaultTools": ["+codemode", "+tool_search"],
+	"defaultTools": ["+codemode"],
 	"codemode": { "mode": "on" },
 	"cacheWarming": "off",
 	"quietStartup": true,

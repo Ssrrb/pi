@@ -1,14 +1,15 @@
-// Caps a shell result at write time, before it is kept in the session. pi never prunes old tool output
-// (doing so would break the prompt cache), so a long output trimmed now keeps every later prefix valid.
-// The full output goes to a file the agent can read when it needs the rest.
-import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+// pi cuts a shell result to 2000 lines or 50 KB, keeping its end. Obra documents (certificados of
+// 28-53 KB, larger presupuestos) need to be read whole, and the models have 1M-token windows, so the
+// whole output goes back to the model, read from the file pi saved. Only a runaway output past
+// RUNAWAY_CHARS (a log, a binary, a whole folder) is cut, keeping its start and end, with the full
+// output saved in ~/.ctrl/tmp to read by parts. Codemode scripts are left alone: they filter first.
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ExtensionAPI, isBashToolResult } from "@earendil-works/pi-coding-agent";
 import { HOME } from "../lib/obra.mjs";
 
-export const MAX_KEPT_CHARS = 8000;
-const HEAD_LINES = 40;
-const TAIL_LINES = 60;
+// About 50K tokens: four times the largest certificado, far below the point where pi compacts
+export const RUNAWAY_CHARS = 200_000;
 
 // Kept a week: long enough for a thread to come back to an output, short enough not to fill the disk
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -21,42 +22,47 @@ const pruneOld = (dir: string) => {
 	}
 };
 
-/** Copies pi's saved output, or false when it is gone (a cleaned temp folder). */
-const copied = (from: string | undefined, to: string) => {
-	if (!from) return false;
+/** pi's saved full output, or undefined when it is gone (a cleaned temp folder). */
+const fullOutput = (path: string | undefined) => {
+	if (!path) return undefined;
 	try {
-		copyFileSync(from, to);
-		return true;
+		return readFileSync(path, "utf8");
 	} catch {
-		return false;
+		return undefined;
 	}
 };
 
-/** The first and last lines of a long text, within the cap, with a note naming the saved file. */
-export const trimmed = (text: string, file: string, whole = true) => {
-	const lines = text.split("\n");
-	const head = lines.slice(0, HEAD_LINES).join("\n").slice(0, MAX_KEPT_CHARS / 2);
-	const tail = lines.slice(-TAIL_LINES).join("\n").slice(-MAX_KEPT_CHARS / 2);
-	const note = whole ? `the full output is in ${file}` : `only these ${text.length} characters of the output could be kept, in ${file}`;
-	return `${head}\n[… ${note} …]\n${tail}`;
+/** Whole lines from the start of `text` up to `max` characters (cut mid-line only for one huge line). */
+const headOf = (text: string, max: number) => {
+	const cut = text.lastIndexOf("\n", max);
+	return text.slice(0, cut > 0 ? cut : max);
+};
+
+/** The start and end of a runaway output, with a note saying how to read the middle. */
+export const trimmed = (text: string, file: string) => {
+	const head = headOf(text, RUNAWAY_CHARS / 2);
+	const tail = [...headOf([...text].reverse().join(""), RUNAWAY_CHARS / 2)].reverse().join("");
+	const skipped = text.length - head.length - tail.length;
+	return `${head}\n[… ${skipped} characters not shown here; the full output is in ${file}. Read the part you need with \`read\` (offset and limit in lines) or \`sed -n 'A,Bp'\` …]\n${tail}`;
 };
 
 export default function trim(pi: ExtensionAPI) {
 	pi.on("tool_result", async (event) => {
-		// Codemode scripts get the full output: they filter it before anything reaches the model
-		if (!isBashToolResult(event) || event.parentToolCallId) return;
-		const text = event.content.map((part) => (part.type === "text" ? part.text : "")).join("");
-		if (text.length <= MAX_KEPT_CHARS) return;
+		if (!isBashToolResult(event) || event.parentToolCallId || !event.details?.truncation) return;
+		const full = fullOutput(event.details.fullOutputPath);
+		// Without pi's file, what pi kept (the end, and its own note) is all there is
+		if (full === undefined) return;
+		if (full.length <= RUNAWAY_CHARS) return { content: [{ type: "text", text: full }] };
 		const dir = join(HOME, "tmp");
 		mkdirSync(dir, { recursive: true });
 		pruneOld(dir);
 		const file = join(dir, `${Date.now()}-${event.toolCallId.replace(/[^\w-]/g, "_")}.txt`);
-		// pi already saved the whole output when it cut it to its own limit (2000 lines, 50 KB), in the
-		// OS temp folder: copied here, where it outlasts a restart as long as the note naming it
-		const saved = copied(event.details?.fullOutputPath, file);
-		if (!saved) writeFileSync(file, text);
-		// Without pi's file, only what pi kept could be saved
-		const whole = saved || !event.details?.truncation;
-		return { content: [{ type: "text", text: trimmed(text, file, whole) }] };
+		// Copied out of the OS temp folder, so it outlasts a restart as long as the note naming it
+		try {
+			copyFileSync(event.details.fullOutputPath!, file);
+		} catch {
+			writeFileSync(file, full);
+		}
+		return { content: [{ type: "text", text: trimmed(full, file) }] };
 	});
 }
