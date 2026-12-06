@@ -6,7 +6,7 @@
 			"description": "Ctrl+ for this obra: purchases (facturas, remisiones, ordenes), contracts, certificados, the company catalog, searching the obra's files and saving into its Carpeta compartida",
 			"exposure": "codemode",
 			"toolExposure": { "searchObra": "direct", "saveToCarpeta": "direct" },
-			"timeout": 120
+			"timeout": 600
 		}
 	}
 }

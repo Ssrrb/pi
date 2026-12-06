@@ -39,7 +39,7 @@ echo '{"kind":"message","text":"cuánto llevamos certificado","date":"2026-12-06
 ## Tests
 
 ```bash
-CTRL_PI_BIN=/path/to/pi node --test packages/ctrl/tests/
+CTRL_PI_BIN=/path/to/pi node --test packages/ctrl/tests/*.test.mjs
 ```
 
 `CTRL_PI_BIN` defaults to `pi` on the PATH. The tests start a mock ctrl-agent that streams scripted replies in Anthropic and OpenAI formats, so no keys or paid tokens are used.
@@ -48,7 +48,7 @@ CTRL_PI_BIN=/path/to/pi node --test packages/ctrl/tests/
 
 ```bash
 git fetch upstream && git merge upstream/main   # no conflicts: no upstream file is edited
-CTRL_PI_BIN=... node --test packages/ctrl/tests/
+CTRL_PI_BIN=... node --test packages/ctrl/tests/*.test.mjs
 ```
 
 ctrl-agent pins pi's npm version and this folder's commit in `src/trigger/pi-runtime.ts`; a new pi reaches the obras only when those pins move.
