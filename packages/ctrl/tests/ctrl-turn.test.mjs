@@ -1,33 +1,13 @@
 // ctrl-turn against a mock ctrl-agent: the reply, the obra.db log, the memory cap and the obra lock.
 // Run: CTRL_PI_BIN=<path to pi 1.8.0> node --test packages/ctrl/tests/*.test.mjs
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { lastUserText, startMockCtrl } from "./mock-ctrl.mjs";
-
-const CTRL_TURN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "ctrl-turn.mjs");
-const OBRA = { codigo: "TN-12", nombre: "Torre Norte" };
-
-/** Runs one ctrl-turn in `home` as the sandbox would, with no provider key in its environment. */
-export const runTurn = (home, agentUrl, message) =>
-	new Promise((resolve) => {
-		const child = spawn(process.execPath, ["--no-warnings=ExperimentalWarning", CTRL_TURN], {
-			env: { PATH: process.env.PATH, HOME: home, CTRL_TOKEN: "ctrl1.test.token", CTRL_PI_BIN: process.env.CTRL_PI_BIN ?? "pi" },
-		});
-		let out = "";
-		let err = "";
-		child.stdout.on("data", (d) => (out += d));
-		child.stderr.on("data", (d) => (err += d));
-		child.on("close", (code) => resolve({ code, out: out.trim() ? JSON.parse(out) : null, err: `${err}${out}` }));
-		child.stdin.end(
-			JSON.stringify({ kind: "message", date: "2026-12-06", platform: "Telegram", chat: "grupo TN-12", sender: "Ana", obra: OBRA, agentUrl, ...message }),
-		);
-	});
+import { runTurn } from "./run-turn.mjs";
 
 const dbRows = (home, sql) => {
 	const db = new DatabaseSync(join(home, ".ctrl", "obra.db"), { readOnly: true });
