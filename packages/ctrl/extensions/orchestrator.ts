@@ -121,19 +121,19 @@ export default function orchestrator(pi: ExtensionAPI) {
 				const row = db.prepare("select status from threads where name = ?").get(name) as ThreadRow | undefined;
 				if (!row) throw new Error(`No thread named ${name}. See thread_list.`);
 				db.prepare("insert into thread_queue (name, message, at) values (?, ?, ?)").run(name, message, now());
-				// The report goes to whoever asked last, also when the message only joins a running thread's queue
+				// The report goes to whoever asked last, also when the message only joins a running thread's queue.
+				// A turn that names no chat or person (a report) keeps the earlier ones
 				const asker = [process.env.CTRL_TICKET || null, process.env.CTRL_CHAT || null, process.env.CTRL_REQUESTER || null, now(), name];
+				const keepAsker = "ticket = coalesce(?, ticket), chat = coalesce(?, chat), requested_by = coalesce(?, requested_by), updated_at = ?";
 				if (row.status === "running") {
-					db.prepare("update threads set ticket = ?, chat = ?, requested_by = ?, updated_at = ? where name = ?").run(...asker);
+					db.prepare(`update threads set ${keepAsker} where name = ?`).run(...asker);
 					return false;
 				}
 				const running = (db.prepare("select count(*) as n from threads where status = 'running'").get() as { n: number }).n;
 				if (running >= MAX_RUNNING_THREADS) {
 					throw new Error(`${running} threads are running, the most at once. Wait for a report first.`);
 				}
-				db.prepare("update threads set status = 'running', proc = null, ticket = ?, chat = ?, requested_by = ?, updated_at = ? where name = ?").run(
-					...asker,
-				);
+				db.prepare(`update threads set status = 'running', proc = null, ${keepAsker} where name = ?`).run(...asker);
 				return true;
 			});
 			if (!resume) return text(`Queued for ${name}.`);

@@ -42,7 +42,7 @@ const finish = (status, report) =>
 		db.prepare("update threads set status = ?, report = ?, proc = ?, updated_at = ? where name = ?").run(
 			rerun ? "running" : status,
 			report,
-			rerun ? procOf(process.pid) : null,
+			rerun ? (procOf(process.pid) ?? String(process.pid)) : null,
 			now(),
 			name,
 		);
@@ -108,10 +108,12 @@ const main = async () => {
 	}
 	if (stopped && status === "idle") {
 		status = "stopped";
-		report = `Detenido antes de terminar.${report ? `\nÚltimo avance:\n${report}` : ""}`;
+		// Stopped before running anything (between runs): the last report stands and nothing new is said
+		if (ran) report = `Detenido antes de terminar.\nÚltimo avance:\n${report}`;
 	}
-	const rerun = finish(status, report || thread.report || "");
-	if (ran || stopped) await postReport(report);
+	const last = db.prepare("select report from threads where name = ?").get(name)?.report ?? "";
+	const rerun = finish(status, ran ? report : last);
+	if (ran) await postReport(report);
 	// Messages that arrived while the report was being written get their own run
 	if (rerun) await main();
 };
