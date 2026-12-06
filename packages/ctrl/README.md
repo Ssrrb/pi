@@ -12,7 +12,7 @@ packages/ctrl/
 │   ├── models.json     # Anthropic and OpenCode Go (DeepSeek) through ctrl-agent's /llm
 │   └── mcp.json        # the ctrl server at ctrl-agent's /agent/mcp, codemode exposure
 ├── system/thread.md    # thread system prompt (not under prompts/: that folder is for prompt templates)
-├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (coordinator-only, prune reminder), trim.ts (first 50 KB of a long shell output in whole lines, then read on by line)
+├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (coordinator-only, prune reminder); long shell output keeps pi's own 50 KB cut and "Full output: <path>" note, read on in parts as the prompts say
 ├── skills/             # cargar-factura, certificados, contratos, buscar-en-obra, historial
 ├── lib/                # obra.db, the coordinator lock, template filling, running pi
 ├── bin/
