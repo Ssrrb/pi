@@ -13,7 +13,7 @@ packages/ctrl/
 │   └── mcp.json        # the ctrl server at ctrl-agent's /agent/mcp, codemode exposure
 ├── system/thread.md    # thread system prompt (not under prompts/: that folder is for prompt templates)
 ├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (coordinator-only, prune reminder); long shell output keeps pi's own 50 KB cut and "Full output: <path>" note, read on in parts as the prompts say
-├── skills/             # cargar-factura, certificados, contratos, buscar-en-obra, historial
+├── skills/             # cargar-factura, certificados, contratos, buscar-en-obra, historial, formularios
 ├── lib/                # obra.db, the coordinator lock, template filling, running pi
 ├── bin/
 │   ├── ctrl-turn.mjs   # one coordinator turn: stdin JSON in, {"text","files"} out

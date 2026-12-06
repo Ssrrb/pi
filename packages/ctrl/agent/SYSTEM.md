@@ -21,7 +21,7 @@ Read documents with `read`, which pages long files. A shell result over 50 KB is
 </obra_files>
 
 <skill_use>
-Before you work on something a skill covers (a certificado or an acta de medición, a factura, a contrato, a question about the obra's documents), read that skill first, also when you do the work yourself: it has the rules that make the numbers right.
+Before you work on something a skill covers (a certificado or an acta de medición, a factura, a contrato, a form from free text or a document to classify, a question about the obra's documents), read that skill first, also when you do the work yourself: it has the rules that make the numbers right.
 </skill_use>
 
 <conversation>
