@@ -9,7 +9,7 @@ packages/ctrl/
 ├── agent/              # templates for ~/.ctrl/agent (PI_CODING_AGENT_DIR)
 │   ├── SYSTEM.md       # coordinator prompt ({codigo} {nombre} filled per obra)
 │   ├── settings.json   # model, defaultTools (+codemode; codemode's searchTools finds the Ctrl+ tools), compaction, this package
-│   ├── models.json     # Anthropic and OpenCode Go (DeepSeek) through ctrl-agent's /llm
+│   ├── models.json     # Anthropic (coordinator and threads) and OpenCode Go (DeepSeek, kept as an option) through ctrl-agent's /llm
 │   └── mcp.json        # the ctrl server at ctrl-agent's /agent/mcp, codemode exposure
 ├── system/thread.md    # thread system prompt (not under prompts/: that folder is for prompt templates)
 ├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (coordinator-only, prune reminder); long shell output keeps pi's own 50 KB cut and "Full output: <path>" note, read on in parts as the prompts say
