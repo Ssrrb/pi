@@ -31,13 +31,17 @@ export const finalReply = (events) => {
 	return { text, stopReason, errorMessage };
 };
 
+const COMPLETE = new Set(["stop", "length"]);
+
 /**
  * Runs pi with the obra's agent directory and session store. Resolves with the final reply; rejects
- * when pi cannot start, exits non-zero without a reply, or runs past timeoutMs.
+ * when pi cannot start, exits non-zero, stops mid-run, or runs past timeoutMs. The rejection's
+ * `partial` holds the last text the run wrote, for a report of how far it got.
  */
 export const runPi = ({ args, prompt, env = {}, timeoutMs = 20 * 60_000, onChild }) =>
 	new Promise((resolve, reject) => {
-		const child = spawn(process.env.CTRL_PI_BIN ?? "pi", ["--mode", "json", ...args, prompt], {
+		// The prompt goes on stdin: an argument is capped at 128 KiB and visible to every process in `ps`
+		const child = spawn(process.env.CTRL_PI_BIN ?? "pi", ["--mode", "json", ...args], {
 			cwd: homedir(),
 			env: {
 				...process.env,
@@ -46,8 +50,10 @@ export const runPi = ({ args, prompt, env = {}, timeoutMs = 20 * 60_000, onChild
 				PI_OFFLINE: "1",
 				...env,
 			},
-			stdio: ["ignore", "pipe", "pipe"],
+			stdio: ["pipe", "pipe", "pipe"],
 		});
+		child.stdin.on("error", () => {});
+		child.stdin.end(prompt);
 		onChild?.(child);
 		const out = [];
 		let stderr = "";
@@ -64,10 +70,11 @@ export const runPi = ({ args, prompt, env = {}, timeoutMs = 20 * 60_000, onChild
 		child.on("close", (code, signal) => {
 			clearTimeout(timer);
 			const reply = finalReply(parseJsonl(Buffer.concat(out).toString("utf8")));
-			const failed = code !== 0 || reply.stopReason === "error" || reply.stopReason === "aborted";
-			if (reply.stopReason === "none" || (failed && !reply.text)) {
+			// Only a run that exited cleanly and ended its last message normally has a final answer; a
+			// killed run's last message is an intermediate one ("voy a buscar…" before a tool call)
+			if (code !== 0 || !COMPLETE.has(reply.stopReason)) {
 				const why = reply.errorMessage ?? stderr.trim().split("\n").slice(-3).join(" | ");
-				reject(new Error(`pi exited with ${signal ?? code}: ${why}`));
+				reject(Object.assign(new Error(`pi exited with ${signal ?? code}: ${why}`), { partial: reply.text }));
 				return;
 			}
 			resolve({ ...reply, exitCode: code, signal });

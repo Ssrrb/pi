@@ -1,6 +1,6 @@
 // The obra's local storage: paths under ~/.ctrl, obra.db (SQLite, WAL) and the coordinator lock.
 // Shared by bin/ctrl-* and the extensions, so every writer opens the database the same way.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -38,7 +38,7 @@ create table if not exists threads (
 	requested_by text,
 	brief text not null,
 	report text,
-	pid integer,
+	proc text,
 	created_at text not null,
 	updated_at text not null
 );
@@ -60,7 +60,7 @@ create trigger if not exists messages_ai after insert on messages begin
 end;
 create table if not exists locks (
 	name text primary key,
-	pid integer not null,
+	proc text not null,
 	at text not null
 );
 create virtual table if not exists reports_fts using fts5(name, report);
@@ -107,14 +107,22 @@ export const logMessage = (db, m) =>
 			JSON.stringify(m.attachments ?? []),
 		);
 
-const pidAlive = (pid) => {
+/**
+ * A process's identity: its pid and start time (/proc/<pid>/stat field 22). A pid alone is reused
+ * after a sandbox restart, so a stale row would look alive; the start time tells them apart.
+ */
+export const procOf = (pid) => {
 	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return error.code === "EPERM";
+		const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+		// The command name (field 2) may hold spaces and parentheses: count fields after its closing paren
+		return `${pid}:${stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]}`;
+	} catch {
+		return null;
 	}
 };
+
+/** Whether the process a procOf() value names is still running. */
+export const procAlive = (proc) => typeof proc === "string" && procOf(Number.parseInt(proc, 10)) === proc;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -124,21 +132,31 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export const withCoordinatorLock = async (db, work, { timeoutMs = 25 * 60_000 } = {}) => {
 	const deadline = Date.now() + timeoutMs;
+	const self = procOf(process.pid) ?? String(process.pid);
 	const take = () =>
 		transaction(db, () => {
-			const row = db.prepare("select pid from locks where name = 'coordinator'").get();
-			if (row && row.pid !== process.pid && pidAlive(row.pid)) return false;
-			db.prepare("insert or replace into locks (name, pid, at) values ('coordinator', ?, ?)").run(process.pid, now());
+			const row = db.prepare("select proc from locks where name = 'coordinator'").get();
+			if (row && row.proc !== self && procAlive(row.proc)) return false;
+			db.prepare("insert or replace into locks (name, proc, at) values ('coordinator', ?, ?)").run(self, now());
 			return true;
 		});
-	while (!take()) {
+	// Another writer holding obra.db past the busy timeout is a wait, not a failed turn
+	const tryTake = () => {
+		try {
+			return take();
+		} catch (error) {
+			if (error.errcode === 5 || /locked|busy/i.test(error.message)) return false;
+			throw error;
+		}
+	};
+	while (!tryTake()) {
 		if (Date.now() > deadline) throw new Error("The obra is busy with another message.");
 		await sleep(250);
 	}
 	try {
 		return await work();
 	} finally {
-		db.prepare("delete from locks where name = 'coordinator' and pid = ?").run(process.pid);
+		db.prepare("delete from locks where name = 'coordinator' and proc = ?").run(self);
 	}
 };
 

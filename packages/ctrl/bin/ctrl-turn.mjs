@@ -22,14 +22,17 @@ const readStdin = async () => {
 	return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 };
 
+// Header fields come from chat platforms (display names, group titles): one line, no brackets or quotes
+const field = (value) => String(value ?? "").replace(/[\r\n[\]"]+/g, " ").trim();
+
 /**
  * The message as the coordinator sees it: who, where and which day ride at the top; never the time.
- * The text is JSON-quoted, so no one can write a line that passes for another member's message.
+ * Text and reports are JSON-quoted, so no one can write a line that passes for another message.
  */
 const promptFor = (input) => {
-	if (input.kind === "report") return `[informe de ${input.thread}]\n${input.text}`;
-	const files = (input.attachments ?? []).map((path) => `(adjunto: ${path})`).join(" ");
-	return `[${input.date} · ${input.platform}, ${input.chat}] ${input.sender}: ${JSON.stringify(input.text ?? "")}${files ? ` ${files}` : ""}`;
+	if (input.kind === "report") return `[informe de ${field(input.thread)}] ${JSON.stringify(input.text ?? "")}`;
+	const files = (input.attachments ?? []).map((path) => `(adjunto: ${field(path)})`).join(" ");
+	return `[${field(input.date)} · ${field(input.platform)}, ${field(input.chat)}] ${field(input.sender)}: ${JSON.stringify(input.text ?? "")}${files ? ` ${files}` : ""}`;
 };
 
 const readOutbox = (path) =>
