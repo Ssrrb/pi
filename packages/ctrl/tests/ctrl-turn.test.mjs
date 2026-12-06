@@ -23,7 +23,7 @@ export const runTurn = (home, agentUrl, message) =>
 		let err = "";
 		child.stdout.on("data", (d) => (out += d));
 		child.stderr.on("data", (d) => (err += d));
-		child.on("close", (code) => resolve({ code, out: out.trim() ? JSON.parse(out) : null, err }));
+		child.on("close", (code) => resolve({ code, out: out.trim() ? JSON.parse(out) : null, err: `${err}${out}` }));
 		child.stdin.end(
 			JSON.stringify({ kind: "message", date: "2026-12-06", platform: "Telegram", chat: "grupo TN-12", sender: "Ana", obra: OBRA, agentUrl, ...message }),
 		);
@@ -91,6 +91,30 @@ test("a memory write past the cap is undone and the model is told", async () => 
 		// sends the changed section as a message
 		await runTurn(home, mock.url, { text: "hola" });
 		assert.match(JSON.stringify(mock.calls.at(-1).body.messages), /Updated system prompt section[^]*Ana es la jefa de obra/);
+	} finally {
+		await mock.close();
+	}
+});
+
+test("a shell append that grows the memory past the cap is undone too", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
+	let toolResult = "";
+	const mock = await startMockCtrl({
+		reply: ({ body }) => {
+			const last = lastUserText(body);
+			if (last.includes("primero")) return { tool: { name: "write", input: { path: "@~/.ctrl/agent/AGENTS.md", content: "- base\n" } } };
+			if (last.includes("anexá")) return { tool: { name: "bash", input: { command: "head -c 7000 /dev/zero | tr '\\0' y >> ~/.ctrl/agent/AGENTS.md" } } };
+			toolResult = last;
+			return { text: "listo" };
+		},
+	});
+	try {
+		const memory = join(home, ".ctrl", "agent", "AGENTS.md");
+		assert.equal((await runTurn(home, mock.url, { text: "primero" })).code, 0);
+		assert.equal(readFileSync(memory, "utf8"), "- base\n");
+		assert.equal((await runTurn(home, mock.url, { text: "anexá" })).code, 0);
+		assert.match(toolResult, /Not saved: the obra memory would be 7007 characters/);
+		assert.equal(readFileSync(memory, "utf8"), "- base\n");
 	} finally {
 		await mock.close();
 	}

@@ -6,7 +6,7 @@ description: Register a supplier invoice (factura) someone sent as a photo or PD
 # Cargar factura
 
 1. Read the document. For a PDF, try its text first: `pdftotext -layout file.pdf -`. If that is empty (a scan), or for a photo, OCR it:
-   - PDF: `pdftoppm -r 300 -png file.pdf /tmp/page` then `tesseract /tmp/page-1.png - -l spa`
+   - PDF: in a folder of your own, every page in order: `d=$(mktemp -d) && pdftoppm -r 300 -png file.pdf "$d/page" && for p in "$d"/page-*.png; do tesseract "$p" - -l spa; done`
    - Image: `tesseract file.jpg - -l spa`
    Look at the image yourself with `read` only when OCR leaves a field unclear.
 2. Extract: proveedor (razón social), RUC, timbrado, número (format 001-002-0001234), fecha, condición (contado/crédito), each line (descripción, cantidad, precio unitario), IVA 5% and 10%, and the total in guaraníes. Never guess a number: if a field is unreadable, say so.

@@ -21,8 +21,8 @@ Tables:
 Examples:
 
 ```sql
--- What was said yesterday
-select at, sender, substr(text, 1, 200) from messages where date(at) = date('now', '-1 day') order by at;
+-- What was said yesterday, in Paraguay's time (UTC-3): shift both sides, since `at` is UTC
+select at, sender, substr(text, 1, 200) from messages where date(at, '-3 hours') = date('now', '-3 hours', '-1 day') order by at;
 -- Invoices mentioned in the last 7 days
 select m.at, m.sender, substr(m.text, 1, 200) from messages_fts f join messages m on m.id = f.rowid
 where messages_fts match 'factura*' and m.at >= datetime('now', '-7 days') order by m.at;
