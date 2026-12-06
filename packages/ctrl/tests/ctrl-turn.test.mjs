@@ -136,27 +136,28 @@ const bashResult = async (command) => {
 	}
 };
 
-test("a bash result past pi's 50 KB reaches the model whole", async () => {
-	// 70 KB of long rows, like a certificado's tables: pi alone would keep only the last 50 KB
+test("many short lines under 50 KB reach the model whole, though pi cuts at 2000 lines", async () => {
+	const text = await bashResult("seq 1 3000");
+	assert.match(text, /^1\n2\n3\n/);
+	assert.match(text, /\n3000\s*$/);
+});
+
+test("a long output keeps its first 50 KB in whole lines, and says from which line to read on", async () => {
+	// 70 KB of long rows, like a certificado's tables: pi alone would keep only the end
 	const text = await bashResult(rows(700));
-	assert.match(text, /(^|\n)1 0+\n2 0+\n/);
-	assert.match(text, /\n700 0+/);
-	assert.ok(text.length > 60_000, `got ${text.length} characters`);
+	assert.match(text, /^1 0+\n2 0+\n/);
+	assert.ok(text.length < 52_000, `kept ${text.length} characters`);
+	const [, file, line] = text.match(/The full output is in (\S+): read on from line (\d+)/) ?? [];
+	assert.ok(file, text.slice(-500));
+	const all = readFileSync(file, "utf8").trim().split("\n");
+	assert.equal(all.length, 700);
+	// The line it says to read on from is the first one not shown
+	assert.match(text, new RegExp(`\\n${Number(line) - 1} 0+\\n\\[…`));
 });
 
-test("only a runaway bash result is cut, with the full output kept in a file", async () => {
-	const text = await bashResult(rows(5000));
-	assert.ok(text.length < 210_000, `kept ${text.length} characters`);
-	assert.match(text, /(^|\n)1 0+\n/);
-	assert.match(text, /\n5000 0+/);
-	const file = text.match(/the full output is in (\S+)\. Read/)?.[1];
-	assert.ok(file, text.slice(95_000, 105_000));
-	assert.equal(readFileSync(file, "utf8").trim().split("\n").length, 5000);
-});
-
-test("a failed command's exit code survives the whole output", async () => {
-	const text = await bashResult(`${rows(700)}; exit 3`);
-	assert.match(text, /\n700 0+\n*Command exited with code 3\s*$/);
+test("a failed command's exit code survives", async () => {
+	assert.match(await bashResult(`${rows(300)}; exit 3`), /\n300 0+\n*Command exited with code 3\s*$/);
+	assert.match(await bashResult(`${rows(700)}; exit 3`), /…\]\n*Command exited with code 3\s*$/);
 });
 
 test("a turn that fails prints an error and exits 1", async () => {
