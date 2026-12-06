@@ -54,7 +54,7 @@ test("a memory past the budget is kept, the coordinator is reminded to prune, an
 		reply: ({ body }) => {
 			const last = lastUserText(body);
 			if (last.includes("guardá")) return { tool: { name: "write", input: { path: "@~/.ctrl/agent/AGENTS.md", content: big } } };
-			toolResult ||= last;
+			if (/obra memory/.test(last)) toolResult = last;
 			return { text: "listo" };
 		},
 	});
@@ -62,10 +62,33 @@ test("a memory past the budget is kept, the coordinator is reminded to prune, an
 		const saved = await runTurn(home, mock.url, { text: "guardá" });
 		assert.equal(saved.code, 0, saved.err);
 		assert.equal(readFileSync(join(home, ".ctrl", "agent", "AGENTS.md"), "utf8"), big);
-		assert.match(toolResult, /obra memory is now \d+ bytes[^]*short index/);
+		assert.match(toolResult, /obra memory is now 7026 characters[^]*short index/);
 		// pi keeps the session's first system prompt for the cache and sends the changed section as a message
 		await runTurn(home, mock.url, { text: "hola" });
 		assert.match(JSON.stringify(mock.calls.at(-1).body.messages), /Updated system prompt section[^]*Ana es la jefa de obra/);
+	} finally {
+		await mock.close();
+	}
+});
+
+test("a shell append past the ceiling is undone, and the model told", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
+	let toolResult = "";
+	const mock = await startMockCtrl({
+		reply: ({ body }) => {
+			const last = lastUserText(body);
+			if (last.includes("primero")) return { tool: { name: "write", input: { path: "~/.ctrl/agent/AGENTS.md", content: "- base\n" } } };
+			if (last.includes("anexá")) return { tool: { name: "bash", input: { command: "head -c 40000 /dev/zero | tr '\\0' y >> ~/.ctrl/agent/AGENTS.md" } } };
+			if (/obra memory/.test(last)) toolResult = last;
+			return { text: "listo" };
+		},
+	});
+	try {
+		const memory = join(home, ".ctrl", "agent", "AGENTS.md");
+		assert.equal((await runTurn(home, mock.url, { text: "primero" })).code, 0);
+		assert.equal((await runTurn(home, mock.url, { text: "anexá" })).code, 0);
+		assert.match(toolResult, /Not saved: the obra memory would be 40007 characters/);
+		assert.equal(readFileSync(memory, "utf8"), "- base\n");
 	} finally {
 		await mock.close();
 	}

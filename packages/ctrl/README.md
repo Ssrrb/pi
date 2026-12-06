@@ -23,7 +23,7 @@ packages/ctrl/
 
 ## On the obra's computer
 
-- `~/.ctrl/agent/`: pi's agent directory, written from `agent/` by every `ctrl-turn` (only when a file changed, so the cached prompt prefix stays byte-identical). `AGENTS.md` there is the obra memory: a short index of current facts with sources, no hard cap; past 6,000 bytes the coordinator is reminded to prune.
+- `~/.ctrl/agent/`: pi's agent directory, written from `agent/` by every `ctrl-turn` (only when a file changed, so the cached prompt prefix stays byte-identical). `AGENTS.md` there is the obra memory: a short index of current facts with sources, past 6,000 characters the coordinator is reminded to prune, and a change past 30,000 is undone.
 - `~/.ctrl/sessions/`: pi's JSONL sessions, `coordinator` plus `thread-<name>`.
 - `~/.ctrl/obra.db`: SQLite (WAL) with `messages`, `threads`, `thread_queue`, `files`, full-text indexes, and the coordinator lock.
 - The sandbox never holds a provider key: `CTRL_TOKEN`, an obra-bound token minted by ctrl-agent per turn, is the API key for `/llm` and the bearer for `/agent/mcp`.
