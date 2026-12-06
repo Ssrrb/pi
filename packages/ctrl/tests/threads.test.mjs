@@ -47,6 +47,7 @@ test("a thread runs on OpenCode Go without the thread tools and reports with the
 		assert.equal(report.ticket, "ticket-1");
 		assert.equal(report.report, "Factura 001-002-0000123 cargada.");
 		assert.equal(report.auth, "Bearer ctrl1.test.token");
+		assert.match(report.run, /^[0-9a-f-]{36}$/);
 		const threadCall = mock.calls.find((c) => c.provider === "opencode-go");
 		assert.equal(threadCall.body.model, "deepseek-v4.1-flash");
 		const tools = declaredTools(threadCall.body);

@@ -3,7 +3,7 @@
 // their tool calls never enter the coordinator's context. In a thread (CTRL_ROLE=thread) this
 // extension registers nothing, so threads cannot start threads (depth 1).
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, openSync, statSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,14 +30,20 @@ const text = (value: string) => ({ content: [{ type: "text" as const, text: valu
 const launch = (name: string) => {
 	mkdirSync(THREADS_DIR, { recursive: true });
 	const log = openSync(join(THREADS_DIR, `${name}.log`), "a");
-	const child = spawn(process.execPath, ["--no-warnings=ExperimentalWarning", CTRL_THREAD_BIN, name], {
-		cwd: homedir(),
-		detached: true,
-		stdio: ["ignore", log, log],
-		env: process.env,
-	});
-	child.unref();
-	return child.pid ? procOf(child.pid) : null;
+	try {
+		const child = spawn(process.execPath, ["--no-warnings=ExperimentalWarning", CTRL_THREAD_BIN, name], {
+			cwd: homedir(),
+			detached: true,
+			stdio: ["ignore", log, log],
+			env: process.env,
+		});
+		// A spawn failure (process limit) leaves no pid, which started() reports; unheard it would end this pi
+		child.on("error", () => {});
+		child.unref();
+		return child.pid ? (procOf(child.pid) ?? String(child.pid)) : null;
+	} finally {
+		closeSync(log);
+	}
 };
 
 /** Records the launched process, or fails the thread when it could not start. */
@@ -50,10 +56,14 @@ const started = (db: ReturnType<typeof openDb>, name: string, proc: string | nul
 	throw new Error(`${name} could not start. Try again later.`);
 };
 
+// A launch records its process within moments; a running thread without one after this never started
+const LAUNCH_GRACE_MS = 2 * 60_000;
+
 /** A thread whose process died without finishing (killed with the sandbox) is failed, not running. */
 const reapDead = (db: ReturnType<typeof openDb>) => {
-	for (const row of db.prepare("select name, proc from threads where status = 'running'").all() as ThreadRow[]) {
-		if (row.proc !== null && !procAlive(row.proc)) {
+	for (const row of db.prepare("select name, proc, updated_at from threads where status = 'running'").all() as ThreadRow[]) {
+		const lost = row.proc === null ? Date.now() - Date.parse(row.updated_at) > LAUNCH_GRACE_MS : !procAlive(row.proc);
+		if (lost) {
 			db.prepare("update threads set status = 'failed', proc = null, updated_at = ? where name = ?").run(now(), row.name);
 		}
 	}
@@ -88,7 +98,7 @@ export default function orchestrator(pi: ExtensionAPI) {
 				}
 				db.prepare(
 					"insert into threads (name, status, chat, ticket, requested_by, brief, created_at, updated_at) values (?, 'running', ?, ?, ?, ?, ?, ?)",
-				).run(name, process.env.CTRL_CHAT ?? null, process.env.CTRL_TICKET ?? null, process.env.CTRL_REQUESTER ?? null, brief, now(), now());
+				).run(name, process.env.CTRL_CHAT || null, process.env.CTRL_TICKET || null, process.env.CTRL_REQUESTER || null, brief, now(), now());
 				db.prepare("insert into thread_queue (name, message, at) values (?, ?, ?)").run(name, brief, now());
 			});
 			started(db, name, launch(name));
@@ -111,17 +121,18 @@ export default function orchestrator(pi: ExtensionAPI) {
 				const row = db.prepare("select status from threads where name = ?").get(name) as ThreadRow | undefined;
 				if (!row) throw new Error(`No thread named ${name}. See thread_list.`);
 				db.prepare("insert into thread_queue (name, message, at) values (?, ?, ?)").run(name, message, now());
-				if (row.status === "running") return false;
+				// The report goes to whoever asked last, also when the message only joins a running thread's queue
+				const asker = [process.env.CTRL_TICKET || null, process.env.CTRL_CHAT || null, process.env.CTRL_REQUESTER || null, now(), name];
+				if (row.status === "running") {
+					db.prepare("update threads set ticket = ?, chat = ?, requested_by = ?, updated_at = ? where name = ?").run(...asker);
+					return false;
+				}
 				const running = (db.prepare("select count(*) as n from threads where status = 'running'").get() as { n: number }).n;
 				if (running >= MAX_RUNNING_THREADS) {
 					throw new Error(`${running} threads are running, the most at once. Wait for a report first.`);
 				}
 				db.prepare("update threads set status = 'running', proc = null, ticket = ?, chat = ?, requested_by = ?, updated_at = ? where name = ?").run(
-					process.env.CTRL_TICKET ?? null,
-					process.env.CTRL_CHAT ?? null,
-					process.env.CTRL_REQUESTER ?? null,
-					now(),
-					name,
+					...asker,
 				);
 				return true;
 			});

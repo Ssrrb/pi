@@ -3,6 +3,7 @@
 // or thread_send. Runs the thread's own pi session on every queued message until the queue is
 // empty, then stores the report in obra.db and posts it to ctrl-agent's /agent/thread-done, which
 // starts a coordinator turn with it. A stopped or failed run still reports.
+import { randomUUID } from "node:crypto";
 import { now, openDb, procOf, THREAD_PROMPT_PATH, transaction } from "../lib/obra.mjs";
 import { runPi } from "../lib/pi.mjs";
 
@@ -50,15 +51,26 @@ const finish = (status, report) =>
 		return rerun;
 	});
 
+// ctrl-agent's limit on a report; the end of a long one says how it finished
+const MAX_REPORT_CHARS = 30_000;
+
 const postReport = async (report) => {
+	// Read now: a thread_send while it ran may have pointed it at another chat
+	const ticket = db.prepare("select ticket from threads where name = ?").get(name)?.ticket;
+	if (!ticket) {
+		console.error(`Report of ${name} has no chat to go to; it stays in obra.db`);
+		return;
+	}
 	const url = `${process.env.CTRL_AGENT_URL}/agent/thread-done`;
+	// One id per report, the same on every attempt: ctrl-agent answers a report once
+	const run = randomUUID();
+	const text = report.length > MAX_REPORT_CHARS ? `[…]\n${report.slice(-MAX_REPORT_CHARS)}` : report;
 	for (let attempt = 1; attempt <= 3; attempt++) {
 		try {
 			const res = await fetch(url, {
 				method: "POST",
 				headers: { Authorization: `Bearer ${process.env.CTRL_TOKEN}`, "Content-Type": "application/json" },
-				// Read now: a thread_send while it ran may have pointed it at another chat
-				body: JSON.stringify({ thread: name, report, ticket: db.prepare("select ticket from threads where name = ?").get(name)?.ticket }),
+				body: JSON.stringify({ thread: name, report: text, ticket, run }),
 				signal: AbortSignal.timeout(30_000),
 			});
 			if (res.ok) return;
@@ -74,7 +86,8 @@ const main = async () => {
 	let report = "";
 	let status = "idle";
 	let ran = false;
-	for (let batch = nextBatch(); batch !== null && !stopped; batch = nextBatch()) {
+	// Checked before taking the queue: a stopped thread leaves its waiting messages for a later resume
+	for (let batch = stopped ? null : nextBatch(); batch !== null; batch = stopped ? null : nextBatch()) {
 		ran = true;
 		try {
 			const reply = await runPi({
