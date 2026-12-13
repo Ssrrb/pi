@@ -1,5 +1,5 @@
 // ctrl-turn against a mock ctrl-agent: the reply, the obra.db log, the memory, long output and the obra lock.
-// Run: CTRL_PI_BIN=<path to pi 1.8.0> node --test packages/ctrl/tests/*.test.mjs
+// Run: CTRL_PI_BIN=<path to pi 1.10.0> node --test packages/ctrl/tests/*.test.mjs
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
