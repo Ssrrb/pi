@@ -1,7 +1,7 @@
-// The page's model hooks (`contract.web.ts`) in a browser on the real server: `useNewSessionModels(workspace)` answers
-// the rows of the model providers a new session's agents there get, once complete; two components asking share one
-// hold per provider for the page (the page's frames counted); `useSessionModels` of a session that lets the person in
-// on nothing answers `undefined` (denied). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The page's model hooks (`contract.web.ts`) in a browser on the real server: `useSessionModels(workspace, "new")`
+// answers the rows of the model providers a new session's agents there get, once complete; two components asking share
+// one hold per provider for the page (the page's frames counted); `useSessionModels(session, "own")` of a session that
+// lets the person in on nothing answers `undefined` (denied). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,7 +16,8 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/p4/v1/testing";
-import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
+
+import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 
 const PICKER_PAGE = fileURLToPath(new URL("../../../test/plugins/providers-picker/", import.meta.url));
 
@@ -26,8 +27,9 @@ describe("the model hooks", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [PICKER_PAGE, TEST_MODEL_PROVIDER],
-				// Super Admin and Home left out: home draws the picker page, the tests' one global app.
-				leaveOut: ["admin", "home"],
+				// Home left out; the picker page named by `?app=` (the coding app, a global app first in plugin
+				// order, is home's where no default is set).
+				leaveOut: ["home"],
 				viewport: DESKTOP,
 				as: async (server, ctx) => {
 					pi = await server.host.root(async (rctx) => (await rctx.get(Things, {})).pi({}, rctx), ctx);
@@ -39,7 +41,7 @@ describe("the model hooks", { skip: BROWSER_SKIP }, () => {
 		try {
 			const thing = await testModelProvider(page.server, { workspace: pi, by: page.as }, context);
 			await recordFrames(page);
-			await page.open("/");
+			await page.open("/?app=p4-providers-picker.home");
 			await page.browser.evaluate(
 				`localStorage.setItem("providers-picker.hooks", ${JSON.stringify(JSON.stringify({ workspace: pi, session: "no-such-session" }))})`,
 			);
@@ -51,7 +53,7 @@ describe("the model hooks", { skip: BROWSER_SKIP }, () => {
 				);
 			assert.equal(await page.browser.text(`[data-rows="session"]`), "undefined");
 			const holds = (await sentHolds(page)).filter(
-				({ contract }) => contract === "@earendil-works/p4-providers.model-provider-models",
+				({ contract }) => contract === "pi.providers.model-provider-models",
 			);
 			assert.deepEqual(
 				holds.map(({ params }) => JSON.parse(params).provider),

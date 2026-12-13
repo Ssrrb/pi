@@ -1,7 +1,12 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): the rows' identity
-// cache, the live slices notified per key once per frame, the open block's lex, the DOM bound, anchoring by hand, the
-// kept heights' bound, a row leaving the DOM unobserved, following only the reader's input, the end holding only
-// measured room, and rows memoized; who sent a message (ERNDL-1485). `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
+// cache, the live slices notified per key once per frame, the DOM bound, anchoring by hand, the kept heights' bound, a
+// row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's input (our scroll ending
+// never ending the reader's move), the end holding only measured room, and rows memoized; a run's line per step, never
+// per token, a compaction's one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session
+// view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
+// an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output); a
+// turn's results under their heading (none in place), the cards' summaries joined; `PathChip` the path's chip.
+// `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
@@ -35,13 +40,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "nothing before the frame",
 	},
 	{
-		rule: "a streaming text lexes only its open block again",
-		file: `${T}/blocks.ts`,
-		find: "\t\t\tconsumed > 0 &&\n",
-		replace: "\t\t\tfalse &&\n",
-		tests: [`${T}/test/blocks.test.ts`],
-	},
-	{
 		rule: "the kept heights are bounded to the 8 conversations shown last",
 		file: `${T}/list/heights.ts`,
 		find: "if (this.#conversations.size > KEPT_CONVERSATIONS) {",
@@ -59,7 +57,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "without overflow-anchor the list keeps the first visible row by hand",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (index !== undefined) keep(layout.offset(index) - (element.scrollTop + s.pending) - s.anchor.top);",
+		find: "if (index !== undefined)\n\t\t\t\tkeep(current.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);",
 		replace: "",
 		tests: PAGE,
 		fails: "the first visible row kept its place (",
@@ -67,16 +65,33 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row leaving the DOM is no longer observed (no height of 0)",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "return () => observer?.unobserve(element);",
-		replace: "return () => {};",
+		find: "\t\t\t\tentered.delete(element);\n\t\t\t\tobserver?.unobserve(element);\n",
+		replace: "\t\t\t\tentered.delete(element);\n",
 		tests: PAGE,
+		fails: "the list kept its height",
+	},
+	{
+		rule: "a row is measured in the commit that draws it, before the rows are placed again",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;",
+		replace: "",
+		tests: PAGE,
+		fails: "the top reached",
 	},
 	{
 		rule: "only the reader's own input stops following the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (s.user && Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {",
-		replace: "if (Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {",
+		find: "if (s.user && s.glide === undefined &&",
+		replace: "if (s.glide === undefined &&",
 		tests: PAGE,
+	},
+	{
+		rule: "our scroll ending doesn't end the reader's move",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "if (!s.ours) s.user = false;",
+		replace: "s.user = false;",
+		tests: PAGE,
+		fails: "the reader's late wheel turn left the end",
 	},
 	{
 		rule: "an unchanged row never renders again (rows memoized)",
@@ -111,31 +126,31 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a finger's held correction counts in the reader's place",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "const top = element.scrollTop + s.pending;",
-		replace: "const top = element.scrollTop;",
+		find: "const top = element.scrollTop + s.pending - s.origin;",
+		replace: "const top = element.scrollTop - s.origin;",
 		tests: PAGE,
 		fails: "with a finger down",
 	},
 	{
 		rule: "a resized viewport places the rows again and follows the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\t\t\t\tif (s.following) pin();\n\t\t\t\t\tchanged = true;\n\t\t\t\t\tcontinue;\n",
-		replace: "\t\t\t\t\tcontinue;\n",
+		find: "\t\t\t\tif (row === element) {\n\t\t\t\t\tchanged = true;\n\t\t\t\t\tcontinue;\n\t\t\t\t}",
+		replace: "\t\t\t\tif (row === element) continue;",
 		tests: PAGE,
 		fails: "shrunk: the end",
 	},
 	{
 		rule: "following, a viewport made smaller pins the end before the frame paints",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\t\t\t\tif (s.following) pin();\n\t\t\t\t\tchanged = true;\n",
-		replace: "\t\t\t\t\tchanged = true;\n",
+		find: "\t\t\tafterLayout();\n\t\t});\n\t\treturn observing;",
+		replace: "\t\t});\n\t\treturn observing;",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\tif (s.following) pin();\n\t\telse if (byHand",
+		find: "\t\tif (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
 		replace: "\t\tif (false) pin();\n\t\telse if (byHand",
 		tests: PAGE,
 		fails: "frames short of the end",
@@ -156,11 +171,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/model-choice.test.ts`],
 	},
 	{
-		rule: "a model pick keeps the thinking level",
+		rule: "a refused level pick is named as a level",
 		file: `${T}/model-choice.ts`,
-		find: 'thinking: current?.thinking ?? "medium" };',
-		replace: 'thinking: "medium" };',
+		find: "current.model === next.model &&\n\t\tcurrent.thinking !== next.thinking",
+		replace: "false",
 		tests: [`${T}/test/model-choice.test.ts`],
+		fails: "a level for the shown model is a level pick",
+	},
+	{
+		rule: "a refusal names a level only when the level changed",
+		file: `${T}/model-choice.ts`,
+		find: " &&\n\t\tcurrent.thinking !== next.thinking",
+		replace: "",
+		tests: [`${T}/test/model-choice.test.ts`],
+		fails: "the same choice is no level pick",
 	},
 	{
 		rule: "refused sends come back in the order they were sent",
@@ -181,8 +205,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an edit that leaves the refused sends whole keeps their order",
 		file: `${T}/draft.ts`,
-		find: "const after = afterLines(current().value, restored);",
-		replace: "const after = restored.length === 0 ? current().value : undefined;",
+		find: "const after = afterLines(draft.value, draft.restored);",
+		replace: "const after = draft.restored.length === 0 ? draft.value : undefined;",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "an edit kept the refusals in the order sent",
 	},
@@ -197,18 +221,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an edit that changed a refused send drops the order kept",
 		file: `${T}/draft.ts`,
-		find: "if (after === undefined) restored = [];",
-		replace: "",
+		find: "const restored = after === undefined ? [] : [...draft.restored];",
+		replace: "const restored = [...draft.restored];",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "an edited refused send became the person's text",
-	},
-	{
-		rule: "an open model list closes when the page traverses",
-		file: `${T}/model-pickers.tsx`,
-		find: "\t\t\t\topen={modelPopup.open}\n",
-		replace: "",
-		tests: [`${T}/test/composer.test.ts`],
-		fails: "aria-expanded",
 	},
 	{
 		rule: "on a touch screen Enter adds a line",
@@ -217,14 +233,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'submitShortcut="enter"',
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "Enter sent nothing on a phone",
-	},
-	{
-		rule: "the models are grouped in one pass",
-		file: `${T}/model-list.ts`,
-		find: "\treturn order.flatMap((provider) => {",
-		replace:
-			"\tfor (const provider of order) for (const model of models) void model.provider;\n\treturn order.flatMap((provider) => {",
-		tests: [`${T}/test/model-list.test.ts`],
 	},
 	{
 		rule: "only a lone picture is drawn at its own shape",
@@ -237,8 +245,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a run queued the same way shares one note, on its last",
 		file: `${T}/rows/live-rows.tsx`,
-		find: "const shared = next !== undefined && next.mode === queued.mode && sameAuthor(",
-		replace: "const shared = false && sameAuthor(",
+		find: "\treturn sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));",
+		replace: "\treturn false;",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "the run's note only on its last",
 	},
@@ -275,7 +283,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a result whose call isn't loaded is a call of its own",
 		file: `${T}/rows.ts`,
-		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));",
+		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id, turns.author));",
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
 	},
@@ -290,17 +298,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a call known only by its result counts in the generic words",
 		file: `${T}/cards.ts`,
-		find: 'let uncarded = calls.filter((call) => call.kind === "result").length;',
-		replace: "let uncarded = 0;",
+		find: '\t\tconst counts =\n\t\t\tcall.kind === "call" && cards?.get(call.name)?.value.card.summary !== undefined ? carded : uncarded;',
+		// A call known only by its result counted nowhere.
+		replace:
+			'\t\tif (call.kind === "result") continue;\n\t\tconst counts = cards?.get(call.name)?.value.card.summary !== undefined ? carded : uncarded;',
 		tests: [`${T}/test/cards.test.ts`],
-	},
-	{
-		rule: "a row's failure is no alert",
-		file: `${T}/stand-ins/notice.tsx`,
-		find: 'role={kind === "event" ? "alert" : undefined}',
-		replace: 'role={kind !== "state" ? "alert" : undefined}',
-		tests: PAGE,
-		fails: "no alert inside the transcript",
 	},
 	{
 		rule: "a fence right after a quote opens the message's own code",
@@ -356,9 +358,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an answer is no Message",
 		file: `${T}/rows/answer-row.tsx`,
-		find: '<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>',
-		replace:
-			'<article ref={root} className={styles.answer} aria-roledescription="message" data-transcript-answer={props.final ? "final" : "note"}>',
+		find: 'data-transcript-answer={props.final ? "final" : "note"}',
+		replace: 'aria-roledescription="message"\n\t\t\tdata-transcript-answer={props.final ? "final" : "note"}',
 		tests: PAGE,
 		fails: "an answer is no Message",
 	},
@@ -387,16 +388,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the session's view writes its newest answer shown",
 		file: `${T}/session-view.tsx`,
-		find: "onShown={onShown}",
+		find: "onShown={subagent ? undefined : onShown}",
 		replace: "onShown={undefined}",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "the read mark at 1000000",
 	},
 	{
+		// The view's host keys it by its target: the session view keeps no key of its own.
 		rule: "the session view starts over with the workspace",
-		file: `${T}/session-view.tsx`,
-		find: "return <SessionContents key={props.workspace} {...props} />;",
-		replace: "return <SessionContents {...props} />;",
+		file: "plugins/things/hosted-view.tsx",
+		find: "return <shown.entry.component key={key} workspace={target.workspace} route={route} />;",
+		replace: "return <shown.entry.component workspace={target.workspace} route={route} />;",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "A's refusal shows on B",
 	},
@@ -443,8 +445,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: an input entry's text drops the sender block",
 		file: `${T}/content.ts`,
-		find: "return { author, content: saidParts(content as Exclude<Content, string>) };",
-		replace: "return { author, content: content as Content };",
+		find: "return { author, content: saidParts(content as Exclude<Content, string>, entry), mentions };",
+		replace: "return { author, content: content as Content, mentions };",
 		tests: PAGE,
 		fails: "each message by its sender, the sender block never shown",
 	},
@@ -467,8 +469,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: a queued run is one sender's",
 		file: `${T}/rows/live-rows.tsx`,
-		find: "&& sameAuthor(author, inputAuthor(next.entry))",
-		replace: "",
+		find: "\treturn sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));",
+		replace: "\treturn true;",
 		tests: PAGE,
 		fails: "a note at the end of each sender's run",
 	},
@@ -495,6 +497,191 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: PAGE,
 		fails: "each by a person the transcript does not know",
+	},
+	{
+		rule: "the session's own view mounts a composer only for a reader who may write",
+		file: `${T}/session-view.tsx`,
+		find: "{writes && shown !== undefined ? (",
+		replace: "{true && shown !== undefined ? (",
+		tests: [`${T}/test/session-view.test.ts`],
+		fails: `document.querySelector("[data-test-composer]") === null`,
+	},
+	{
+		rule: "a side entry's component reading a route value needs the shape that parses it",
+		file: `${T}/contract.web.ts`,
+		find: "export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;",
+		replace: "export function sidePart(entry: SideEntry<never> & { readonly route?: undefined }): SessionPart;",
+		tests: [`${T}/test/session-parts.test.ts`],
+		types: true,
+	},
+	{
+		rule: "a host gives a side entry its piece's segments, never a route value",
+		file: `${T}/contract.web.ts`,
+		find: "readonly component: ComponentType<SideHostProps>;",
+		replace: "readonly component: ComponentType<SideHostProps & { readonly route?: ViewRoute<unknown> }>;",
+		tests: [`${T}/test/session-parts.test.ts`],
+		types: true,
+	},
+	{
+		rule: "a side entry is hosted over its piece with its own shape",
+		file: `${T}/contract.web.ts`,
+		find: "route: useHostedRoute(shape, piece, onPiece)",
+		replace: "route: useHostedRoute(shape, [], onPiece)",
+		tests: [`${T}/test/session-parts.test.ts`],
+	},
+	{
+		rule: "ERNDL-1496: a sent chip that opens what it names shows its whole label",
+		file: `${T}/mention-chip.module.css`,
+		find: ".open > * {\n\tmax-inline-size: 100%;\n}",
+		replace: "",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "cut:",
+	},
+	{
+		rule: "ERNDL-1496: a generic chip copies as its said words",
+		file: `${T}/mention-chip.tsx`,
+		find: "<span className={styles.at}>@</span>",
+		replace: "",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "the said text's words",
+	},
+	{
+		rule: "ERNDL-1496: a mention in a quote shows as its chip",
+		file: `${T}/rows/user-row.tsx`,
+		find: "where !== undefined && mentions.some((mention) => inQuote(mention, part.lines))",
+		replace: "false",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "[data-transcript-quoted] [data-mention-type",
+	},
+	{
+		rule: "ERNDL-1496: triggers matching alike merge (Elanor's defaults filled in)",
+		file: `${T}/composer-parts.ts`,
+		find: "else if (!sameTrigger(first.value.trigger, part.trigger)) {",
+		replace: "else if (first.value.trigger !== part.trigger) {",
+		tests: [`${T}/test/composer-parts.test.ts`],
+		fails: "all three kept",
+	},
+	{
+		rule: "ERNDL-1496: the composer checks at most MENTIONS_MAX chips",
+		file: `${T}/mention-marks.ts`,
+		find: "const asked = chips.slice(0, MENTIONS_MAX);",
+		replace: "const asked = chips;",
+		tests: [`${T}/test/mention-marks.test.ts`],
+		fails: "asked about the first ones only",
+	},
+	{
+		rule: "ERNDL-1496: a press on a composer button keeps the focus in the field",
+		file: `${T}/composer-buttons.tsx`,
+		find: 'if (target.closest("input, textarea, [contenteditable]") !== null) return;\n\tevent.preventDefault();',
+		replace: 'if (target.closest("input, textarea, [contenteditable]") !== null) return;',
+		tests: [`${T}/test/composer-buttons.test.ts`],
+		fails: "the field keeps the focus",
+	},
+	{
+		rule: "ERNDL-1496: a composer where no session is takes no buttons beside Send",
+		file: `${T}/composer.tsx`,
+		find: "const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);",
+		replace: "const slots = props.slots ?? ALL_SLOTS;",
+		tests: [`${T}/test/composer-buttons.test.ts`],
+		fails: "no button beside Send",
+	},
+	{
+		rule: "a Markdown link to the page's own origin goes under the host's link base",
+		file: `${T}/answer-markdown.tsx`,
+		find: "if (url?.origin !== location.origin) return address;",
+		replace: "return address;",
+		tests: [`${T}/test/markdown.test.ts`],
+		fails: "an own link under the link base",
+	},
+	{
+		rule: "a person's or an agent's chip in the composer fills its place in the field, its label whole: nothing wraps it",
+		file: `${T}/mention-chip.tsx`,
+		find: "return <Known {...props} entry={entry} subject={props.subject as JsonValue} />;",
+		replace: "return <span><Known {...props} entry={entry} subject={props.subject as JsonValue} /></span>;",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "shows whole in the composer",
+	},
+	{
+		rule: "a run's line renders when a step comes, never per token",
+		file: `${T}/rows/activity-row.tsx`,
+		find: 'const streaming = useStreamingSteps(model.live, state !== "settled", props.after, committedAt);',
+		replace:
+			'const streaming = useStreamingSteps(model.live, state !== "settled", props.after, committedAt);\n\tuseLiveSlice("answer");',
+		tests: PAGE,
+		fails: "the line rendered for a token",
+	},
+	{
+		rule: "a compaction is one marker from its start to its end",
+		file: `${T}/rows.ts`,
+		find: 'const key = afterKey("cmp", rows.at(-1)!.key);',
+		replace: 'const key = "m:" + String(entry.id);',
+		tests: PAGE,
+		fails: "the same element",
+	},
+	{
+		rule: "an answer of only thinking is reported shown by its run's line",
+		file: `${T}/rows/activity-row.tsx`,
+		find: "shown.watch(root.current, answeredAt)",
+		replace: "undefined",
+		tests: [`${T}/test/session-view.test.ts`],
+		fails: "the read mark at 1000000",
+	},
+	{
+		rule: "an opened step adds nothing after a card's own part",
+		file: `${T}/call-step.ts`,
+		find: 'if (output !== "none" || part === "own") return QUIET;',
+		replace: 'if (output !== "none") return QUIET;',
+		tests: [`${T}/test/call-step.test.ts`],
+		fails: "nothing after a call of the run's part",
+	},
+	{
+		rule: "a parked call says it waits, whatever draws it",
+		file: `${T}/call-step.ts`,
+		find: 'case "parked":\n\t\t\treturn WAITING;\n\t\tcase "pending":',
+		replace: 'case "pending":\n\t\tcase "parked":',
+		tests: [`${T}/test/call-step.test.ts`],
+		fails: "a parked call waits",
+	},
+	{
+		rule: "a call's pictures are its output, as its text",
+		file: `${T}/call-step.ts`,
+		find: 'if (output !== null || tool.images.length > 0) return "shown";',
+		replace: 'if (output !== null) return "shown";',
+		tests: [`${T}/test/call-step.test.ts`],
+		fails: "a picture alone is the output",
+	},
+	{
+		rule: "the results after the answer have their heading; one in place has none",
+		file: `${T}/rows/results-row.tsx`,
+		find: "{inline ? null : <Heading calls={calls} />}",
+		replace: "<Heading calls={calls} />",
+		tests: [`${T}/test/results-row.test.tsx`],
+		fails: "no heading in place",
+	},
+	{
+		rule: "the results' heading is their cards' summaries, joined",
+		file: `${T}/rows/results-row.tsx`,
+		find: '(parts) => t("joined", parts),',
+		replace: '(parts) => parts[0] ?? "",',
+		tests: [`${T}/test/results-row.test.tsx`],
+		fails: "each tool's summary",
+	},
+	{
+		rule: "PathChip is the chip of what the path reader found the path names",
+		file: `${T}/answer-chips.tsx`,
+		find: "if (mentions === undefined) return written;",
+		replace: "return written;",
+		tests: [`${T}/test/results-row.test.tsx`],
+		// No chip ever comes: the case waits for it until its timeout.
+		fails: "test timed out",
+	},
+	{
+		rule: "a failed call's error is never colored as its output's language",
+		file: "plugins/transcript/call-step.ts",
+		find: "const language = callFailed(tool.status) ? undefined : card?.outputLanguage?.(tool);",
+		replace: "const language = card?.outputLanguage?.(tool);",
+		tests: ["plugins/transcript/test/call-step.test.ts"],
+		fails: "a failure's error in no language",
 	},
 ];
 

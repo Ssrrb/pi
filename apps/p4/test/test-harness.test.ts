@@ -1,4 +1,4 @@
-// `testHarness` (`src/api/v1/test-harness.ts`): a plugin's harness part run with an agent on a faux model, the
+// `testHarness` (`src/api/v1/testing/test-harness.ts`): a plugin's harness part run with an agent on a faux model, the
 // session's worker in the test's process linked to a test server. The plugin under test is the harness probe
 // (`test/plugins/harness-probe/`, a counter kind written as a third party writes one). Pins: the part gets what the
 // agent is given in its workspace, and nothing of another workspace; a script calls the part's tools as the agent, its
@@ -8,12 +8,12 @@
 // conversation on the same store and the tools work in the next run; a submission under way across a restart settles in
 // the next worker; `ask` sends its own input beside a test's own submit; a reload ships an edit of the plugin's worker
 // facet to the running worker; close is once and terminal, joins a restart under way and closes its worker; restarts
-// asked together start one next worker; a failed restart releases what it acquired; a setup cancelled midway closes its
-// store and removes its directory; a worker facet that throws at load, a server without the test model provider and a
-// plugin the server doesn't load are refused, leaving nothing.
+// asked together start one next worker; a failed restart releases what it acquired; given a location, the conversation
+// works there and an environment opens in its folder; a setup cancelled midway closes its store and removes its
+// directory; a worker facet that throws at load, a server without the test model provider and a plugin the server
+// doesn't load are refused, leaving nothing.
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,29 +22,43 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type PersonId,
-	Plain,
 	until,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
 	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { makeThing, makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
+import { makeThing, makeWorkspace, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
+	ids,
 	owner as machineOwner,
 	type PagePerson,
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall, Harness, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import {
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	Harness,
+	ROOT_CONVERSATION_ID,
+	WorkerRuntime,
+} from "@earendil-works/p4/v1/worker";
 import { type CounterId, CounterKind } from "./plugins/harness-probe/contract.ts";
-import { within } from "./until.ts";
 
 const PROBE = fileURLToPath(new URL("./plugins/harness-probe/", import.meta.url));
 const HOOK_PROBE = fileURLToPath(new URL("./plugins/harness-hook-probe/", import.meta.url));
+const ENVIRONMENTS = fileURLToPath(new URL("../plugins/environments/", import.meta.url));
 
 /** Linux names a process's open files in `/proc/self/fd`; elsewhere the cases reading them are skipped. */
 const FDS = { skip: process.platform !== "linux" && "reads /proc/self/fd" };
@@ -109,7 +123,7 @@ describe("a part with its plugin's server", () => {
 	let owner: PagePerson;
 
 	beforeEach(async () => {
-		t = await testServer({ plugins: [PROBE, TEST_MODEL_PROVIDER] }, context);
+		t = await testServer({ plugins: [TEST_PLACES, PROBE, TEST_MODEL_PROVIDER] }, context);
 		owner = await machineOwner(t, context);
 		h = await testHarness(t, { plugins: [PROBE] }, context);
 	});
@@ -137,12 +151,12 @@ describe("a part with its plugin's server", () => {
 			const things = await ctx.get(Things, {});
 			const by = { kind: "person", person: owner.person } as const;
 			const pi = await things.pi({}, ctx);
-			return (await makeWorkspace(things, Plain, { workspace: pi, name: "Other", input: {}, by }, ctx)).workspace;
+			return (await makeWorkspace(things, Place, { workspace: pi, name: "Other", input: {}, by }, ctx)).workspace;
 		}, context);
 		const there = await counterIn(t, owner.person, elsewhere);
 		const held = await h.held(here, () => true, within("the counter held", context));
 		assert.equal(held.kind, CounterKind.name, "the agent holds what it is given in its workspace");
-		h.respond([scripted("return await tools.counter_list({});"), answer("ok")]);
+		h.respond([scripted("return await tools.p4_test_harness_probe__counter__list({});"), answer("ok")]);
 		assert.equal((await h.ask("list", context)).status, "done");
 		const { isError, text } = lastScript(h);
 		assert.equal(isError, false, text);
@@ -151,10 +165,28 @@ describe("a part with its plugin's server", () => {
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 
+	it("works in a real session of its own, whose worker nothing on the server starts", async () => {
+		// Its session: a session workspace with its agent thing, the session's own agents Editors there.
+		const kind = await t.host.root(async (ctx) => {
+			const ws = await ctx.get(Workspace, { workspace: h.workspace });
+			await until(ws.state, (state) => state.kind === "live", ctx);
+			return ws.info.value.kind;
+		}, context);
+		assert.equal(kind, SessionWorkspace.name);
+		h.respond([scripted("return await tools.p4_test_harness_probe__counter__list({});"), answer("ok")]);
+		assert.equal((await h.ask("list", context)).status, "done");
+		// The runner the server's route uses started no worker: the fixture's own linked worker answered everything.
+		const runner = await (await t.host.registry(ServerRuntime, context)).value.runner(context);
+		assert.deepEqual(runner?.pids() ?? [], []);
+	});
+
 	it("runs a script's calls of the part's tools as the agent, writing through the server's object", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		h.respond([scripted(`return await tools.counter_add({ counter: "${counter}", by: 2 });`), answer("ok")]);
+		h.respond([
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 2 });`),
+			answer("ok"),
+		]);
 		assert.equal((await h.ask("count", context)).status, "done", "the run is answered by the faux steps");
 		assert.match(lastScript(h).text, /"count":2/);
 		const { value, lastBy } = await counterAs(counter, (n) => n === 2);
@@ -167,30 +199,29 @@ describe("a part with its plugin's server", () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
 		h.respond([
-			fauxAssistantMessage([fauxToolCall("counter_peek", { counter })], { stopReason: "toolUse" }),
-			scripted(`return (await tools.counter_peek({ counter: "${counter}" })).count + 10;`),
+			fauxAssistantMessage([fauxToolCall("counter__peek", { counter })], { stopReason: "toolUse" }),
+			scripted(`return (await tools.counter__peek({ counter: "${counter}" })).count + 10;`),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("peek", context)).status, "done");
 		const [peeked, script] = h.results();
-		assert.deepEqual([peeked?.tool, peeked?.text], ["counter_peek", "count: 0"]);
+		assert.deepEqual([peeked?.tool, peeked?.text], ["counter__peek", "count: 0"]);
 		assert.equal(script?.tool, "codemode");
 		assert.match(script!.text, /\b10\b/);
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 
-	it("calls the part again without the writing tool once Count is withheld while held", async () => {
+	it("calls the part again without the writing tool once Count goes while held (a Viewer row)", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		const agents = { kind: "agents" } as const;
-		// Asked while the agent still has Count: it answers once the withhold reached the holding.
-		const waiting = h.held(counter, (held) => !held.granted.has("count"), within("Count withheld", context));
+		const agents = { kind: "agent", session: h.session } as const;
+		// Asked while the agent still has Count: it answers once the Viewer row reached the holding.
+		const waiting = h.held(counter, (held) => !held.granted.has("count"), within("Count gone", context));
 		await t.host.root(
 			async (ctx) => {
-				const ticks = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "manageTicks")!;
-				// Read on its own first: without it, taking Count back leaves the agent nothing here.
-				await ticks.setTick({ thing: counter, party: agents, tick: "read", value: "given" }, ctx);
-				await ticks.setTick({ thing: counter, party: agents, tick: "count", value: "withheld" }, ctx);
+				const share = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "share")!;
+				// The session's agents only Viewers of it: Read stays, Count goes.
+				await share.setRole({ thing: counter, party: agents, role: "viewer" }, ctx);
 			},
 			context,
 			{ principal: owner },
@@ -198,15 +229,15 @@ describe("a part with its plugin's server", () => {
 		const withheld = await waiting;
 		assert.equal(withheld.granted.has("count"), false, "held answers the entry its predicate waited for");
 		h.respond([
-			scripted(`return await tools.counter_add({ counter: "${counter}", by: 1 });`),
-			scripted("return await tools.counter_list({});"),
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`),
+			scripted("return await tools.p4_test_harness_probe__counter__list({});"),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const [add, list] = h.results().filter(({ tool }) => tool === "codemode");
 		assert.match(
 			add?.text ?? "",
-			/tools\.counter_add does not exist\. Available: counter_list, counter_peek\./,
+			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: [^.]*\bp4_test_harness_probe__counter__list, counter__peek\b/,
 			"the tool is gone once Count is withheld",
 		);
 		assert.equal(add?.isError, true);
@@ -221,7 +252,10 @@ describe("a part with its plugin's server", () => {
 		h.respond([answer("hi")]);
 		assert.equal((await h.ask("hi", context)).status, "done");
 		assert.equal(h.sections().get("counters"), `<counters>\n${counter}: 0\n</counters>`);
-		h.respond([scripted(`return await tools.counter_add({ counter: "${counter}", by: 3 });`), answer("ok")]);
+		h.respond([
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 3 });`),
+			answer("ok"),
+		]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		await counterAs(counter, (n) => n === 3);
 		h.respond([answer("again")]);
@@ -233,7 +267,7 @@ describe("a part with its plugin's server", () => {
 	it("restarts the worker on its store: the conversation resumes and the tools work in the next run", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		const add = scripted(`return await tools.counter_add({ counter: "${counter}", by: 1 });`);
+		const add = scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`);
 		h.respond([add, answer("ok")]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const before = h.host;
@@ -264,7 +298,7 @@ describe("a part with its plugin's server", () => {
 			answer("after the restart"),
 		]);
 		const open = await h.harness(context);
-		const id = await open.submit(undefined, { text: "hi", requestId: randomUUID(), author: author() }, context);
+		const id = await open.submit(undefined, { text: "hi", requestId: uuidv7(), author: author() }, context);
 		await asked.promise;
 		await h.restart(context);
 		const durable = (await h.harness(context)).durable;
@@ -391,6 +425,62 @@ describe("a reload", () => {
 	});
 });
 
+describe("a repository of several plugins", () => {
+	it("loads every plugin of a repository the server loaded, at the start and at a restart", async () => {
+		const repo = await mkdtemp(join(tmpdir(), "p4-harness-suite-"));
+		const loaded: string[] = [];
+		(globalThis as { suiteLoaded?: string[] }).suiteLoaded = loaded;
+		let t: TestServer | undefined;
+		try {
+			await writeFile(join(repo, "package.json"), JSON.stringify({ chord: { plugins: ["a", "b"] } }));
+			for (const plugin of ["a", "b"]) {
+				await mkdir(join(repo, plugin));
+				await writeFile(
+					join(repo, plugin, "worker.ts"),
+					[
+						'import { defineFacet } from "@earendil-works/p4/v1";',
+						`export default defineFacet(() => void (globalThis as { suiteLoaded?: string[] }).suiteLoaded?.push("${plugin}"));`,
+					].join("\n"),
+				);
+			}
+			t = await testServer({ plugins: [repo, TEST_MODEL_PROVIDER] }, context);
+			const harness = await testHarness(t, { plugins: [repo] }, context);
+			try {
+				assert.deepEqual([...loaded].sort(), ["a", "b"], "both plugins of the repository load");
+				await harness.restart(context);
+				assert.deepEqual([...loaded].sort(), ["a", "a", "b", "b"], "both load again in the next worker");
+			} finally {
+				await harness.close(context);
+			}
+		} finally {
+			await t?.close(context);
+			await rm(repo, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a location", () => {
+	it("works where its location says: the conversation there, and an environment in its folder", async () => {
+		const t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		let h: TestHarness | undefined;
+		try {
+			const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
+			// `OneThing` answers any kind's id: this one is This device's.
+			const machine = ids.thing(
+				await until(one.thing, (id) => id !== "", within("This device", context)),
+				ThisDevice,
+			);
+			const location = { machine, folder: ids.folder(t.home) };
+			h = await testHarness(t, { plugins: [ENVIRONMENTS], location }, context);
+			const harness = await h.harness(context);
+			assert.deepEqual(await harness.location(conversationKey(ROOT_CONVERSATION_ID), context), location);
+			assert.equal((await harness.env(location, context))?.cwd, t.home, "an environment in the location's folder");
+		} finally {
+			await closeBoth(h, t);
+		}
+	});
+});
+
 describe("refusals", () => {
 	let t: TestServer | undefined;
 	let copy: string | undefined;
@@ -428,7 +518,7 @@ describe("refusals", () => {
 		process.env.TMPDIR = temporary;
 		try {
 			const started = testHarness(t, { plugins: [copy] }, context);
-			await assert.rejects(started, /"p4-test-harness-probe": probe: broken/);
+			await assert.rejects(started, /"harness-probe": probe: broken/);
 		} finally {
 			if (was === undefined) delete process.env.TMPDIR;
 			else process.env.TMPDIR = was;

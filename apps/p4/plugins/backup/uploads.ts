@@ -11,7 +11,6 @@
 // every later `begin` is refused, and nothing that began before is still writing. A lane holding nothing leaves the
 // map. `SessionBackup` (`server.ts`) is the door: the session comes from the worker.
 
-import { randomUUID } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
 	bool,
@@ -31,12 +30,14 @@ import {
 	type Static,
 	str,
 	type TableItem,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import { type PutBatchResult, Things } from "@earendil-works/p4/v1/server";
+import type { TargetChoice } from "./contract.ts";
+import { messages } from "./messages.ts";
 import {
 	Begun,
 	CHUNK_BYTES,
-	type ChosenTarget,
 	CopyId,
 	type CopyMeta,
 	copyName,
@@ -46,8 +47,7 @@ import {
 	SESSION_GONE,
 	UNREACHABLE,
 	UploadId,
-} from "./contract.ts";
-import { messages } from "./messages.ts";
+} from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 import { StreamedUpload } from "./streamed-upload.ts";
@@ -176,7 +176,7 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			// Answered without the body (the slot is taken, the history ends elsewhere), or failed before asking for it.
 			if (upload.answered) return { kind: "result", result: putResultOf(await upload.result) };
 			// An upload's id is made here.
-			const current: Current = { upload: randomUUID() as UploadId, streamed: upload, finishing: false };
+			const current: Current = { upload: uuidv7() as UploadId, streamed: upload, finishing: false };
 			lane.current = current;
 			const ended = () => {
 				if (lane.current !== current) return;
@@ -227,11 +227,12 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * The owner's target `choice`, open with the target types `types`; refused with why (`NO_TARGET`, `UNREACHABLE`,
- * `INVALID_TARGET`) when there is none or it does not open now. Opened again at every upload.
+ * The owner's target `choice` (the chosen one, or one the owner names: a restore's), open with the target types
+ * `types`; refused with why (`NO_TARGET`, `UNREACHABLE`, `INVALID_TARGET`) when there is none or it does not open now.
+ * Opened again at every upload.
  */
 export async function openOwnersTarget(
-	choice: ChosenTarget | null,
+	choice: TargetChoice | null,
 	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
 	context: Context,
 ): Promise<OpenTarget> {

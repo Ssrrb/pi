@@ -11,7 +11,7 @@
 // the live sessions, about 0.5 KiB a row.
 //
 // A session is caught up once its worker reports `synced` for the current target
-// (`@earendil-works/p4-backup.caught-up`, one row per session: a new target means a new catch-up). Nothing is kept in
+// (`pi.backup.caught-up`, one row per session: a new target means a new catch-up). Nothing is kept in
 // memory only: a run cut off (the server's restart) goes on with the sessions not caught up, and waking one twice costs
 // a worker start, its upload finding nothing new. It runs when the server starts, when the target changes and when
 // backup is turned on, and again every 30 minutes while sessions are left:
@@ -51,7 +51,6 @@ import {
 	type SelectionRow,
 	type SelectionRowKey,
 	SessionId,
-	SessionWorkspace,
 	sessionOf,
 	sleep,
 	str,
@@ -60,8 +59,10 @@ import {
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, SessionStart, serveSelections, Things } from "@earendil-works/p4/v1/server";
-import { BackupStatus, BackupTargetId, StateKind } from "./contract.ts";
+import { ServerRuntime, serveSelections, Things } from "@earendil-works/p4/v1/server";
+import { SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { BackupStatus, BackupTargetId } from "./contract.ts";
+import { StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 
