@@ -1,129 +1,253 @@
-// The coding app (`@earendil-works/p4-coding.app`, ERNDL-1275; target §20): anchored to Coding, it holds the rail's
-// data for its whole life (`RailTreeProvider`) and draws the rail beside the main area, which follows the focus: the
-// app's start (no focus: the path ends at Coding), a session's frame, a project's screen, anything else below Coding (a
-// plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece;
-// with its piece `~settings` (`app-route.ts`, ERNDL-1279), the settings screen of the focused workspace (Coding at the
-// start), which every gear inside the app opens. Named by `?app=` where no Coding is on the path, it draws its empty
-// state.
+// The coding app (`pi.coding.app`, target §20): a global app, drawn where an Opens with names it (Pi's, set by the
+// plugin's starter pass: Pi and everything below unless a place says otherwise) or where the address does (`?app=`:
+// `AppProps.choice`, what the rail's links move from). Its rail is rooted at `AppProps.root` (the highest row of the
+// nearest run of path rows naming it), else at Pi (named by the address where no Opens with names it; at home, with no
+// path, Pi's own hold). Its frame keeps the rail's state for its whole life and makes its model (`useRailModel`,
+// `rail-data.tsx`), and draws the rail (`RailView`, holding what it draws) beside the main area, which follows the
+// focus: the app's start (no focus: the path ends at the rail's root), a session's frame, anything else (a project: its
+// kind's own view; a plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of
+// the app's piece. With its piece `~settings` (`app-route.ts`, the app's declared Settings piece: every Settings face
+// opened in the app, by a link or a move to a target's Settings from it, shows here) the focused place's Settings face (the rail's
+// root at the start) in the main area, a thing's too (Back returns to its view); with `~new/<workspace>`, the start
+// screen with its Where preset there (every "new session" in the app: the add sheet's Session row opens it,
+// `StartOpener`); with `~side/<part>` or `~thing/<thing>`, the focused view of a session's area (any other focus falls
+// back to the main area).
 
-import type { PathRow } from "@earendil-works/p4/v1";
-import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type PathRow, PI_WORKSPACE, Pi, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
+	type AppChoice,
 	type AppProps,
 	HostedView,
+	NotAvailable,
 	Settings,
 	type Target,
-	useMessages,
 	useViewOrder,
+	useWorkspace,
+	type ViewPick,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { useEffect } from "react";
-import { AppFrame, RailButton } from "./app-frame.tsx";
-import type { CodingRoute } from "./app-route.ts";
+import type { ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
+import { SettingsNavigation } from "@earendil-works/p4/v1/web/things";
+import { type ReactNode, useCallback, useEffect, useMemo } from "react";
+import { AppFrame } from "./app-frame.tsx";
+import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
-import { Project } from "./contract.ts";
-import { Empty } from "./empty.tsx";
-import { messages } from "./messages.ts";
-import { ProjectScreen } from "./project-screen.tsx";
-import { Rail } from "./rail.tsx";
-import { RailTreeProvider } from "./rail-tree.tsx";
-import { SessionFrame } from "./session-frame.tsx";
-import { SettingsGear, SettingsOpener, ThingSettingsGear } from "./settings-gear.tsx";
-import { SettingsScreen } from "./settings-screen.tsx";
-import { Start, StartGear } from "./start.tsx";
+import { RailView } from "./contract.web.ts";
+import { FocusHeader } from "./focus-header.tsx";
+import { RailRootProvider, useRailModel } from "./rail-data.tsx";
+import { RailFoot } from "./rail-foot.tsx";
+import { RoutedSessionFrame } from "./session-frame.tsx";
+import { SettingsHeader } from "./settings-header.tsx";
+import { CODING_MANAGE, OpenSettings, useSettingsExit } from "./settings-route.tsx";
+import { PluginsScreen, Start, StartOpener } from "./start.tsx";
+
+/** What the app reads of Pi at home: its id. */
+const INFO = ["info"] as const;
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
-export function CodingApp({ root, path, focus, route }: AppProps<CodingRoute>) {
-	const { t } = useMessages(messages);
-	if (root === null) return <Empty data="no-coding" text={t("noCoding")} />;
-	const rootPath = path.slice(0, path.findIndex((row) => row.workspace === root) + 1);
+export function CodingAppView({ choice, root, path, focus, route }: AppProps<CodingRoute>) {
+	// Pi's id, for an app named at home (no path): Pi is held by the page's chrome anyway, so no wave of its own; its
+	// info is read only there (it changes with Pi's activity).
+	const home = root === null && path.length === 0;
+	const pi = useWorkspace(home ? PI_WORKSPACE : undefined, INFO);
+	const piId = pi.kind === "ready" ? pi.held.data.info.workspace : undefined;
+	const railRoot = root ?? path[0]?.workspace ?? piId;
+	// Going up to Global can change the rail's root. The return from Settings belongs to the app, not the rail.
+	const main = useMainArea(railRoot, path, focus, route);
+	if (railRoot === undefined || main === null) return null;
+	// One rail per root: another root starts it afresh.
 	return (
-		// One rail per root: another Coding's starts afresh.
-		<RailTreeProvider focus={focus} key={root} path={path} rootPath={rootPath}>
-			<SettingsOpener.Provider value={() => route.go("settings")}>
-				<AppFrame
-					rail={<Rail />}
-					start={focus === null && route.value === "main"}
-					startActions={<StartGear root={root} />}
-				>
-					<Main focus={focus} path={path} root={root} route={route} />
-				</AppFrame>
-			</SettingsOpener.Provider>
-		</RailTreeProvider>
+		<Frame
+			choice={choice}
+			closeGlobal={main.closeGlobal}
+			focus={focus}
+			key={railRoot}
+			path={path}
+			railRoot={railRoot}
+			route={route}
+		>
+			{main.content}
+		</Frame>
 	);
 }
 
-/** The main area by the focus. */
-function Main({
-	root,
+/** The app's frame, once its rail's root is known (`choice`: `AppProps.choice`, what the rail's links move from). */
+function Frame({
+	children,
+	closeGlobal,
+	railRoot,
+	choice,
 	path,
 	focus,
 	route,
 }: {
-	readonly root: WorkspaceId;
+	readonly children: ReactNode;
+	readonly closeGlobal: (() => void) | undefined;
+	readonly railRoot: WorkspaceId;
+	readonly choice: AppChoice;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<CodingRoute>;
 }) {
-	if (route.value === "settings" && (focus === null || focus.kind === "workspace")) {
-		const level = focus === null ? root : focus.workspace;
-		return <SettingsScreen key={level} level={level} />;
-	}
-	if (focus === null) return <Start path={path} root={root} />;
-	if (focus.kind === "workspace") {
-		// The focus's own path row: the path ends at the focused workspace.
-		const kind = path.at(-1)!.kind;
-		if (kind === SessionWorkspace.name)
-			return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} />;
-		if (kind === Project.name) return <ProjectScreen key={focus.workspace} path={path} project={focus.workspace} />;
-	}
-	return <HostedFocus route={route} target={focus} />;
+	const openSettings = useCallback(() => route.go(SETTINGS), [route]);
+	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
+	const model = useRailModel(railRoot, choice, path, focus);
+	const rail = useMemo(() => <RailView model={model} />, [model]);
+	const foot = useCallback(
+		(variant: ChromeVariant, closeDrawer?: () => void) => (
+			<RailFoot closeGlobal={closeGlobal} closeDrawer={closeDrawer} variant={variant} />
+		),
+		[closeGlobal],
+	);
+	return (
+		<RailRootProvider value={railRoot}>
+			<OpenSettings.Provider value={openSettings}>
+				<StartOpener.Provider value={openStart}>
+					<AppFrame foot={foot} rail={rail}>
+						{children}
+					</AppFrame>
+				</StartOpener.Provider>
+			</OpenSettings.Provider>
+		</RailRootProvider>
+	);
 }
 
-/**
- * The focus's own view by the order, as a tab resolves it, hosted with the rest of the app's piece, under a header with
- * its gear: a workspace's opens its settings screen in the app, a thing's its own Settings face; a person or a group
- * has none. A target whose order ends at Settings (a kind with no view) shows its Settings face under the header, as a
- * page or a tab does. Asked with `~settings` (a workspace's piece), it replaces it with the main area's.
- */
-function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<CodingRoute> }) {
-	const { t } = useMessages(messages);
-	const pick = useViewOrder(target, { where: "tab" });
-	// `~settings` names a level's screen: a thing, a person or a group has none, so the address falls back to the main
-	// area in place (target §21: a piece that names nothing is replaced by the start).
-	const settings = route.value === "settings";
+/** Every screen is inset from the frame's edges except a session, which insets itself. */
+function useMainArea(
+	root: WorkspaceId | undefined,
+	path: readonly PathRow[],
+	focus: Target | null,
+	route: ViewRoute<CodingRoute>,
+) {
+	// The focus's own path row: the path ends at the focused workspace.
+	const sessionFocus = focus?.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name;
+	// `~side` and `~thing` name a view of a session's area: anything else has none, so the address falls back to the main
+	// area in place.
+	const straySide = (route.value.kind === "side" || route.value.kind === "thing") && !sessionFocus;
 	useEffect(() => {
-		if (settings) route.replace("main");
-	}, [settings, route]);
+		if (straySide) route.replace(MAIN);
+	}, [straySide, route]);
+	const special = route.value.kind === "plugins" || route.value.kind === "start";
+	const hosted = focus !== null && !special && !sessionFocus;
+	const pick = useViewOrder(hosted ? focus : undefined, { where: "tab" });
+	const close = useSettingsExit(focus, path.at(-1)?.workspace, route, hosted ? pick : undefined);
+	if (root === undefined) return null;
+	if (
+		(route.value.kind === "settings" || pick.kind === "settings") &&
+		(focus === null || focus.kind === "workspace" || focus.kind === "thing")
+	) {
+		const target = focus ?? { kind: "workspace", workspace: root };
+		// At home the path is empty and the app's root is Pi.
+		const global = target.kind === "workspace" && (path.length === 0 || path.at(-1)?.kind === Pi.name);
+		return {
+			closeGlobal: global ? close : undefined,
+			content: (
+				<Inset>
+					<div
+						className={styles.screen}
+						data-coding-hosted=""
+						data-coding-place-settings={target.kind === "workspace" ? target.workspace : undefined}
+						key={target.kind === "workspace" ? target.workspace : target.thing}
+					>
+						<SettingsHeader target={target} path={path} close={close} />
+						<div className={styles.hosted} data-coding-hosted-settings="">
+							<SettingsNavigation.Provider value="path">
+								<Settings manage={CODING_MANAGE} target={target} titled="host" />
+							</SettingsNavigation.Provider>
+						</div>
+					</div>
+				</Inset>
+			),
+		};
+	}
+	return {
+		closeGlobal: undefined,
+		content: <OrdinaryArea root={root} focus={focus} route={route} sessionFocus={sessionFocus} pick={pick} />,
+	};
+}
+
+function OrdinaryArea({
+	root,
+	focus,
+	route,
+	sessionFocus,
+	pick,
+}: {
+	readonly root: WorkspaceId;
+	readonly focus: Target | null;
+	readonly route: ViewRoute<CodingRoute>;
+	readonly sessionFocus: boolean;
+	readonly pick: ViewPick;
+}) {
+	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
+	if (route.value.kind === "start")
+		return (
+			<Inset>
+				<Start key={route.value.place} place={route.value.place} />
+			</Inset>
+		);
+	if (route.value.kind === "plugins")
+		return (
+			<Inset>
+				<PluginsScreen />
+			</Inset>
+		);
+	if (focus === null)
+		return (
+			<Inset>
+				<Start place={root} />
+			</Inset>
+		);
+	// A session draws in the app's own frame.
+	if (focus.kind === "workspace" && sessionFocus)
+		return <RoutedSessionFrame key={focus.workspace} route={route} session={sessionOf(focus.workspace)} />;
+	return (
+		<Inset>
+			<HostedFocus pick={pick} route={route} target={focus} />
+		</Inset>
+	);
+}
+
+/** A screen of the main area inset from the frame's edges, as the chrome insets a view under its bar. */
+function Inset({ children }: { readonly children: ReactNode }) {
+	return <div className={styles.inset}>{children}</div>;
+}
+
+/** The focus's ordinary view in the main area. */
+function HostedFocus({
+	target,
+	route,
+	pick,
+}: {
+	readonly target: Target;
+	readonly route: ViewRoute<CodingRoute>;
+	readonly pick: ViewPick;
+}) {
+	const header = <FocusHeader target={target} />;
+	if (pick.kind === "loading") return <div className={styles.screen}>{header}</div>;
+	if (pick.kind !== "view")
+		return (
+			<div className={styles.screen} data-coding-hosted="">
+				{header}
+				<NotAvailable />
+			</div>
+		);
 	return (
 		<div className={styles.screen} data-coding-hosted="">
-			<div className={styles.header}>
-				<RailButton />
-				<span className={styles.title} />
-				{target.kind === "workspace" ? (
-					<SettingsGear name={undefined} />
-				) : target.kind === "thing" ? (
-					<ThingSettingsGear target={target} />
-				) : null}
+			{header}
+			<div className={styles.hosted} data-coding-hosted-view="">
+				<HostedView
+					onPiece={(piece, how) => {
+						if (route.value.kind !== "main") return;
+						if (how === "push") route.go(MAIN, piece);
+						else route.replace(MAIN, piece);
+					}}
+					piece={route.value.kind === "main" ? route.inner : []}
+					target={target}
+					view={pick.shown.entry.id}
+				/>
 			</div>
-			{pick.kind === "loading" ? null : pick.kind === "settings" ? (
-				target.kind === "workspace" || target.kind === "thing" ? (
-					<div className={styles.hosted} data-coding-hosted-settings="">
-						<Settings target={target} />
-					</div>
-				) : null
-			) : pick.kind === "view" ? (
-				<div className={styles.hosted} data-coding-hosted-view="">
-					<HostedView
-						onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
-						piece={route.inner}
-						target={target}
-						view={pick.shown.entry.view}
-					/>
-				</div>
-			) : (
-				<Empty data="not-available" text={t("notAvailable")} />
-			)}
 		</div>
 	);
 }

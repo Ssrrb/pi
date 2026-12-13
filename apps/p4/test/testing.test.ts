@@ -1,26 +1,36 @@
 // The helpers of a plugin's tests (`@earendil-works/p4/v1/testing`). `testPlugin`: a tested facet gets the base's facet
 // as its real host has it, and a directory of its own: a new temporary one per test (two tests of one session share
 // nothing), removed at its close. `testServer`: the plugins under test load beside the built-in ones (one that is
-// missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
+// missing or fails fails the start, a relative one is the working directory's); without the chrome it serves the page's
+// language with no pick; clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a
-// root discovery refuses rejects.
+// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
+// removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR` of its own: other test
+// files make such roots too); a `builtIn` copy is discovered again by each server; a test process whose kept page base
+// saw an input change fails at its exit (a child). `workerScripts`: a root's worker facets built as a Pi builds them, a
+// failed build among them; a root discovery refuses rejects.
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { after, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, plugin as namesOf, type P4Principal, str } from "@earendil-works/p4/v1";
-import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { ids, testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
-import { NotesKind } from "../plugins/notes/contract.ts";
-import { ThingKinds } from "../plugins/things/contract.server.ts";
+import { after, describe, it, mock } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	LocaleChoice,
+	plugin as namesOf,
+	type P4Principal,
+	str,
+} from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ServerCommands, ThingKinds } from "@earendil-works/p4/v1/server";
+import { ids, testPlugin, testServer, within, workerScripts } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import { AGENTS_PROBE, ANN, letIn, PROBE, WITHOUT_SESSIONS } from "./support.ts";
-import { collected, within } from "./until.ts";
+import { collected } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
 const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });
@@ -58,6 +68,22 @@ function exists(path: string): Promise<boolean> {
 		() => true,
 		() => false,
 	);
+}
+
+/**
+ * Runs `script` (a file of `test/`) in a child process with `env` added to this one's: its exit code (none when a
+ * signal ended it) and output.
+ */
+function child(script: string, env: Readonly<Record<string, string>> = {}) {
+	return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+		const started = execFile(
+			process.execPath,
+			["--conditions=source", "--disable-warning=ExperimentalWarning", script],
+			// A server's start and close and three refusals take seconds; the bound ends a child that hangs.
+			{ env: { ...process.env, NODE_TEST_CONTEXT: undefined, ...env }, timeout: 90_000, killSignal: "SIGKILL" },
+			(_error, stdout, stderr) => resolve({ code: started.exitCode, stdout, stderr }),
+		);
+	});
 }
 
 describe("testPlugin's directories", () => {
@@ -122,6 +148,17 @@ describe("testServer", () => {
 		await assert.rejects(testServer({ leaveOut: ["chrom"] }, context), /leaveOut names no built-in plugin: chrom/);
 	});
 
+	it("without the chrome, serves the page's language with no pick: a page's hold binds at once", async () => {
+		const t = await testServer({ leaveOut: ["chrome"] }, context);
+		try {
+			const ann = await t.client(ANN, context);
+			const choice = await ann.get(LocaleChoice, {}, within("the page's language", context));
+			assert.equal(choice.pick.value, null);
+		} finally {
+			await t.close(context);
+		}
+	});
+
 	// Astra, ERNDL-1271 round 1, should 9: links relative to the temporary root, and any directory taken for a plugin.
 	it("leaves out of a root of its own (a relative path) as of the built-in one, and refuses a directory that is no plugin", async () => {
 		const relativeRoot = await testServer({ builtIn: "plugins", leaveOut: ["chrome"] }, context);
@@ -139,6 +176,36 @@ describe("testServer", () => {
 				testServer({ builtIn: copy, leaveOut: ["build-notes"] }, context),
 				/leaveOut names no built-in plugin: build-notes/,
 			);
+		} finally {
+			await rm(copy, { recursive: true, force: true });
+		}
+	});
+
+	it("leaves no root of links behind a closed server or a refused leaveOut", async () => {
+		const temp = await mkdtemp(join(tmpdir(), "p4-link-roots-"));
+		try {
+			const ended = await child("test/link-roots.ts", { TMPDIR: temp });
+			assert.equal(ended.code, 0, ended.stderr);
+			assert.deepEqual(JSON.parse(ended.stdout.trim().split("\n").at(-1)!), { left: [] });
+		} finally {
+			await rm(temp, { recursive: true, force: true });
+		}
+	});
+
+	it("fails a test process at its exit when a kept page base's input changed, naming the file", async () => {
+		const ended = await child("test/memo-guard.ts");
+		assert.equal(ended.code, 1);
+		assert.match(ended.stderr, /the checkout changed during this process.*\/checkout\/apps\/p4\/src\/page\.tsx/);
+	});
+
+	it("discovers a builtIn copy again for each server: a plugin left out and removed since is refused", async () => {
+		const copy = await mkdtemp(join(tmpdir(), "p4-builtin-copy-"));
+		try {
+			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
+			const options = { builtIn: copy, leaveOut: ["chrome"] };
+			await (await testServer(options, context)).close(context);
+			await rm(join(copy, "chrome"), { recursive: true });
+			await assert.rejects(testServer(options, context), /leaveOut names no built-in plugin: chrome/);
 		} finally {
 			await rm(copy, { recursive: true, force: true });
 		}
@@ -223,6 +290,29 @@ describe("testServer", () => {
 			await next.close(context);
 		}
 		assert.equal(await exists(next.dataDir), false);
+	});
+
+	// ERNDL-1740: an apply over a minute under load told it still waited through `errors`, and every case ending with
+	// `errors` empty failed. The minute is the base's (`Applying`): the interval is mocked, ticked while the apply waits.
+	it("keeps an apply's note that it still waits in `waiting`, out of `errors`", async () => {
+		const t = await testServer({ leaveOut: WITHOUT_SESSIONS }, context);
+		try {
+			mock.timers.enable({ apis: ["setInterval"] });
+			let applied: Promise<unknown>;
+			try {
+				// `apply` reaches the base's apply path at once: its minute's interval is set before the bases' comparison.
+				applied = t.apply(context);
+				mock.timers.tick(60_000);
+			} finally {
+				mock.timers.reset();
+			}
+			await applied;
+			assert.equal(t.waiting.length, 1);
+			assert.match(t.waiting[0]!, /^an apply waits on comparing the bases since /);
+			assert.deepEqual(t.errors, []);
+		} finally {
+			await t.close(context);
+		}
 	});
 
 	// Astra S5, review round 4: a second stop closed the server while the first still closed the clients, and a client

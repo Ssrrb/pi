@@ -12,7 +12,8 @@ owning object fails `broken`, its data unread. For the things store that stops t
 | a table (`<plugin>Plugin.table`) | `version`; columns, key and indexes are in its fingerprint | `evolveTable(previous, (t) => …)` |
 | a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
 | a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
-| a kind's tick rows, pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
+| a thing value (`<plugin>Plugin.thingValue`) | `version`; its schema is in the fingerprint (a document's) | a higher `version` with `migrate(old, from)` |
+| pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 
 An older store migrates when its object activates, one version at a time (a restored backup too:
@@ -23,12 +24,25 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
-A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows and
-its Make ticks, a mark's and a Selection's in theirs. Renaming one (a new short name, or a package rename) is a new
-table, document or kind: its data does not follow. The one exception was [ERNDL-1539 Names: every declared name is
-`<package>.<name>`, checked at registration](https://linear.app/earendil/issue/ERNDL-1539), which moved every built-in
-name to `<package>.<name>` in place, its deploy starting from fresh data ([target-api.md](target-api.md) §2 "Names",
-§23).
+Ids are opaque too: a new id format is no stored-data change. New UUID ids are UUIDv7s (`uuidv7()`, `/v1`), whose
+mint order gives new keys locality in their index; the UUIDv4s stored before stay as they are (target §2, "Typed
+ids").
+
+A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows, a
+mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages (`madeBy`, `managedBy`).
+Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or kind: its data does not
+follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder moves no data. The
+exceptions were two renames of every built-in name in place, each deploy starting from fresh data (no migrations for
+names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
+registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@earendil-works/p4-notes.notes`) and
+[ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared
+package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `pi.notes.notes`; [target-api.md](target-api.md) §2
+"Names", §23). Since then every stored change bumps its version again.
+
+Removing a kind (a thing kind or a workspace kind) migrates nothing: its rows keep its name, and the things layer
+answers them as a kind no plugin registers, the same as when its plugin is uninstalled. Its things stay as unavailable
+rows (target-api §7, "An uninstalled kind"); its workspaces stay readable with everything in them, hold no new
+workspaces and don't move (§8, "The built-in workspace kinds"). A plugin registering the kind again brings it all back.
 
 ## A table: `evolveTable`
 
@@ -56,9 +70,65 @@ The edits, in the order the editor's types enforce (`packages/chord/src/store/ta
 | `index(name, columns)`, `dropIndex(name)` | an index over non-`opt` `str`, `int` or `bool` columns, ending with the key |
 
 - One `evolveTable` per version. Keep every version in code and never change a shipped step: a store or backup of any
-  older version replays them all.
-- A key column can only be renamed; a different key is a new table: plan it on the issue.
+  older version replays them all. The one exception: a `rows` patch that threw is fixed in place, at its version
+  ("A patch that threw", below).
+- A key column can only be renamed; a different key is a new table whose rows code of your own moves: a design
+  question, settled before building.
 - Runnable: `packages/chord/test/examples/22-migrations.ts` (rename, add, `rows`, drop, index over two deployments).
+
+### A `rows` patch never throws
+
+A version's data step runs when its object activates, after the new code is already in place, and commits in chunks
+of 100 rows. A patch that throws on one row stops there: the chunks before it are committed at the new version, the
+table is recorded `migrating`, the object fails `broken`, and the old code refuses the store (below). So a patch
+answers for every row any store may hold, old and odd ones included, and returns only values its version's columns
+take; guard a value instead of assuming it:
+
+```ts
+// wrong: a title without a space throws at that row, and the store is left half-migrated
+t.add("first", str({ default: "" })).rows((row) => ({ first: row.title.split(" ")[1].toUpperCase() }))
+// right: every row has an answer
+t.add("first", str({ default: "" })).rows((row) => ({ first: row.title.split(" ")[1]?.toUpperCase() ?? "" }))
+```
+
+Its test writes the odd rows too (an empty value, an absent `opt` column, the oldest shape) with the old definition
+and opens the store with the new code ("The test every change needs").
+
+### A patch that threw
+
+Fix that version's patch and ship it in a new release of the plugin; the table's version stays. A store recorded
+`migrating` at version 2 resumes version 2's step before any later one, so a version 3 on top would run the broken
+patch again first; the table's fingerprint covers its columns, not the patch, so the edited step is accepted at the
+same version. The resumed step patches only the rows not yet at version 2:
+
+```ts
+// shipped, threw on some stores
+const RowsV2 = evolveTable(RowsV1, (t) => t.add("first", str({ default: "" })).rows((row) => ({ first: row.title.split(" ")[1].toUpperCase() })));
+// the next release: the same version 2, its patch total
+const RowsV2 = evolveTable(RowsV1, (t) => t.add("first", str({ default: "" })).rows((row) => ({ first: row.title.split(" ")[1]?.toUpperCase() ?? "" })));
+```
+
+Rows the first patch already wrote keep its output, and stores where it finished never run the new one. If those rows
+need the new rule too, a later version with a repair step fixes them
+(`evolveTable(RowsV2, (t) => t.rows((row) => ({ first: … })))`). This is the one allowed edit of a shipped step.
+
+### No way back past a stored change
+
+A plugin can't go back to a version older than a change its stores recorded: the old code refuses a newer store ("the
+store has version 2, newer than the code's 1"), and its object fails `broken`, also on stores the new code migrated
+cleanly. There are no down-migrations:
+
+```text
+apply v2   the server's store and each session's store record the table at version 2 as they activate
+revert v1  every one of them refuses: "the store has version 2, newer than the code's 1"
+```
+
+p4 has no rollback. A broken migration is fixed forward ("A patch that threw"), or the whole Pi is restored by hand
+from a copy taken with the old version: stop it, set its data directory aside, and bring back a copy of the data
+directory made before the update while the Pi was stopped. The backup plugin's backup follows the stores as they
+change, so it holds the migrated data too. (An automatic restore point before such an update was prototyped and
+parked: [ERNDL-1712 Roll back a plugin update that migrated stored data: an automatic restore point before the
+update](https://linear.app/earendil/issue/ERNDL-1712).)
 
 ## A `json` column or a document
 
@@ -81,6 +151,20 @@ export const Prefs = notesPlugin.document("prefs", {
 });
 ```
 
+A thing value (target-api §4, "A value per thing") is a keyed document of the base's: its next version is declared the
+same way, `migrate` getting the stored value itself. Keep the old declaration only for the test that opens the old
+store (`test/things/thing-value.test.ts`, "migrates a value the old version stored when its new owner reads it"):
+
+```ts
+/** Version 2: the count and who counted last. */
+const Count = counterPlugin.thingValue(CounterKind, "count", {
+	version: 2,
+	schema: obj({ n: int(), by: str() }),
+	empty: { n: 0, by: "" },
+	migrate: (old) => ({ n: old as number, by: "" }), // version 1 stored an int
+});
+```
+
 - `migrate(old, from)` is pure. It runs on access, and Chord checks its result against the new schema once. Without a
   `migrate`, or when it throws, the read is refused and the owner fails `broken`.
 - A `json` cell is never written back by a read: an old cell migrates on every read until a write replaces it. A
@@ -92,7 +176,7 @@ export const Prefs = notesPlugin.document("prefs", {
 /** Version 2: the text becomes a title and a body; Write is renamed Edit. */
 export const NoteKind = NoteKindV1.evolve(
 	(e) => e.state("text", obj({ title: str(), body: str() })).renameTick("write", "edit"),
-	{ defaultTicks: { everyone: ["edit"] } },
+	{ ticks: { edit: { atLeast: participant } } },
 );
 
 thingServer(host, NoteKind, {
@@ -103,28 +187,31 @@ thingServer(host, NoteKind, {
 ```
 
 - The edits are Chord's member and tick edits (design §27); the things data that changes with them goes in `data`
-  (`for`, `defaultTicks`, `makers`, `input`, `summary`).
-- Tick rows follow the history: a renamed tick reads under its new name, a split one gives each target, a removed one
-  counts for nothing. Tick edits need no mapping.
+  (`for` and `atLeast` of a tick, `make`, `input`, `summary`).
+- Nothing stored names a tick (roles are rows of rungs, target §11), so tick edits need no mapping.
 - `accepts` maps, per older version, each member changed or removed since (state and results current to old,
   arguments old to current, a removed method's `{ call }`), or `"refuse"`s that version.
-- A plain member becoming given (or the reverse), or a params change, is a new history base: tick rows written before
-  it count for nothing. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
-- A new `input` must still accept pending makes' stored input (new fields optional).
+- A plain member becoming given (or the reverse), or a params change, is a new history base: holders of the old one
+  wait `contract_mismatch`. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
+- A new `input` must still accept pending makes' stored input (new fields optional). Only a kind with a `made`
+  stores its input (with each pending make, for the `made` job); one gaining a `made` starts storing it from that
+  version on (the session's agent kind at version 2: its version 1 stored none, so nothing migrated).
 - Rules: [target-api.md](target-api.md) §4 "Older holders" and §23; Chord `design.md` §27.
 
 ## A contract's version
 
 A `local` or `remote` contract's `version` is the wire's: a member change bumps it (or `evolve`s it, with
 `accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping `NotesStore`
-migrates no note, and a table changed beside it still needs `evolveTable`.
+migrates no note, and a table changed beside it still needs `evolveTable`. A registry's `version` is the same kind of
+bump: a value whose shape changes (`pi.server-runtime`'s `home` replacing `workRoot`, a machine kind's connector giving
+its `home`) is a new version, so a reader or contributor built against the old one is never bound.
 
 ## The test every change needs
 
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (on main, the things store's `@earendil-works/p4-things.invites` version 2 has one:
-`plugins/things/test/people.test.ts`, "an old store's invite links"):
+type-checks and passes (on main, the things store's `pi.things.invites` version 2 has one:
+`test/things/people.test.ts`, "an old store's invite links"):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
@@ -197,8 +284,13 @@ const Rows = evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })
 
 // A shipped step edited: stores that ran the old step and stores that run the new one now differ
 const RowsV2 = evolveTable(RowsV1, (t) => t.rows((row) => ({ dir: newRule(row) })));
-// right: a new version with its own step
+// right: a new version with its own step (unless version 2's patch threw: then fix it at 2, "A patch that threw")
 const RowsV3 = evolveTable(RowsV2, (t) => t.rows((row) => ({ dir: newRule(row) })));
+
+// A patch that throws on some row: the store stays half-migrated and the old code refuses it
+t.rows((row) => ({ first: row.title.split(" ")[1].toUpperCase() }))
+// right: an answer for every row
+t.rows((row) => ({ first: row.title.split(" ")[1]?.toUpperCase() ?? "" }))
 ```
 
 ## Where to read next

@@ -22,9 +22,8 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { Authenticators, Http, type HttpRequest, type Router } from "@earendil-works/p4/v1/server";
-import { ids, person, testServer } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { kindE2E } from "../../things/test/kind-e2e.ts";
+import { ids, person, testServer, within } from "@earendil-works/p4/v1/testing";
+import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
 import { issuedHere } from "../sign-ins.ts";
 import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
@@ -37,7 +36,7 @@ const BUILDS = { timeout: 600_000 };
 
 /** A WebSocket to the server's links endpoint signed in with `token`, once it opened. */
 async function linked(port: number, token: string): Promise<WebSocket> {
-	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, ["p4", `p4.token.${token}`]);
+	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, ["p4", `pi.token.${token}`]);
 	await new Promise<void>((resolve, reject) => {
 		socket.addEventListener("open", () => resolve(), { once: true });
 		socket.addEventListener("error", () => reject(new Error("the link did not open")), { once: true });
@@ -329,7 +328,7 @@ describe("signing out on p4's server", () => {
 					return route === undefined || route === "bad_path" ? undefined : route.handler;
 				};
 				const before = handlerOf((await e.t.host.registry(Http, context)).value);
-				await e.reload("sign-in", SIGN_IN.name);
+				await e.reload("sign-in");
 				// The rebuilt plugin's route is contributed once its old object closed, after the apply.
 				const router = await until(
 					await e.t.host.registry(Http, context),

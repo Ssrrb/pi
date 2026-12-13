@@ -9,12 +9,6 @@ namespace Pi;
 /// <summary>The application.</summary>
 public partial class App : Application
 {
-	/// <summary>
-	/// The app's name for its data under <c>%LocalAppData%</c>: a development build never shares an installed app's
-	/// (<c>Earendil.Pi</c>, which the release build takes with the installer, ERNDL-732).
-	/// </summary>
-	public const string DataName = "Earendil.Pi.Dev";
-
 	PiWindow? window;
 
 	/// <summary>The application, its resources loaded.</summary>
@@ -55,9 +49,9 @@ public partial class App : Application
 	/// </summary>
 	static void Log(Exception error)
 	{
-		var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataName);
-		Directory.CreateDirectory(folder);
+		Directory.CreateDirectory(AppPackage.DataFolder);
 		File.AppendAllText(
-			Path.Combine(folder, "crash.log"), CrashLine.Of(error, DateTimeOffset.Now) + Environment.NewLine);
+			Path.Combine(AppPackage.DataFolder, "crash.log"),
+			CrashLine.Of(error, DateTimeOffset.Now) + Environment.NewLine);
 	}
 }

@@ -1,13 +1,14 @@
 // Drags onto pane layouts (target §21, "The pane grid"): where a point falls (`dropAt`: the innermost layout under it
 // and the place on its own groups, never a group of a layout nested inside it), each layout's drop zone, found by its
-// root element, and a drag from outside any layout (`startPaneDrag`: a Super Admin tree node) that the layout under the
+// root element, and a drag from outside any layout (`startPaneDrag`: a tree node) that the layout under the
 // pointer previews and takes if its host accepts outside drops. Pointer events, so mouse, pen and touch alike;
 // Escape cancels.
 
+import type { ComponentType } from "react";
 import type { PaneDropAt } from "./contract.web.ts";
 import type { PaneEdge, PaneGroupId } from "./tree.ts";
 
-/** What a component outside a layout drags onto one: a target, by its key (a Super Admin tab's). */
+/** What a component outside a layout drags onto one: a target, by its key (a tab's). */
 export type PaneDrop = { readonly kind: "target"; readonly key: string };
 
 /** Where a dragged pane would drop on a layout: into a group's tab bar at an index, or on its body's edge or middle. */
@@ -15,8 +16,13 @@ export type DropTarget =
 	| { readonly kind: "tabs"; readonly paneGroup: PaneGroupId; readonly index: number }
 	| { readonly kind: "body"; readonly paneGroup: PaneGroupId; readonly edge: PaneEdge | "center" };
 
-/** What a drag shows while it moves: its title, beside the pointer. */
-export type Ghost = { readonly title: string; readonly x: number; readonly y: number };
+/** What a drag shows while it moves: its pane's icon (none from outside a layout) and title, beside the pointer. */
+export type Ghost = {
+	readonly title: string;
+	readonly icon?: ComponentType;
+	readonly x: number;
+	readonly y: number;
+};
 
 /**
  * The events an outside drag sends a layout's root (the layout's code and the dragging code may be two copies of this
@@ -133,10 +139,10 @@ export function followDrag(
 		moved(next.clientX, next.clientY);
 	};
 	const stop = (at: { readonly x: number; readonly y: number } | undefined) => {
-		removeEventListener("pointermove", move, true);
-		removeEventListener("pointerup", up, true);
-		removeEventListener("pointercancel", cancel, true);
-		removeEventListener("keydown", key, true);
+		window.removeEventListener("pointermove", move, true);
+		window.removeEventListener("pointerup", up, true);
+		window.removeEventListener("pointercancel", cancel, true);
+		window.removeEventListener("keydown", key, true);
 		ended(dragging ? at : undefined);
 	};
 	const up = (next: PointerEvent) => {
@@ -148,10 +154,10 @@ export function followDrag(
 	const key = (next: KeyboardEvent) => {
 		if (next.key === "Escape") stop(undefined);
 	};
-	addEventListener("pointermove", move, true);
-	addEventListener("pointerup", up, true);
-	addEventListener("pointercancel", cancel, true);
-	addEventListener("keydown", key, true);
+	window.addEventListener("pointermove", move, true);
+	window.addEventListener("pointerup", up, true);
+	window.addEventListener("pointercancel", cancel, true);
+	window.addEventListener("keydown", key, true);
 }
 
 /**

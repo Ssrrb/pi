@@ -7,16 +7,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type PageWorld, pageWorld } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { type PageWorld, pageWorld } from "./page-world.ts";
 
 /** The move probe. */
 const PLUGINS = ["test/plugins/move-probe"];
 
 /** `workspace`'s parent as stored. */
 function parentOf(w: PageWorld, workspace: WorkspaceId): Promise<string | undefined> {
-	return w.store(async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items[0]?.parent);
+	return w.store(async (store, ctx) => (await store.workspace(workspace, ctx))?.parent);
 }
 
 /** The centre of the first element `selector` matches. */
@@ -27,7 +26,7 @@ async function centre(w: PageWorld, selector: string): Promise<{ x: number; y: n
 
 describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 	it("drags a row onto another, marking the target, and drops there", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
@@ -52,7 +51,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("cancels with Escape before the release: nothing moves", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			await w.workspace("B", w.team);
@@ -70,7 +69,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 
 	// Opus, ERNDL-1343 round 1 recheck: the drag shares the dialog's destination rule.
 	it("marks where the workspace is now refused, and a release there moves nothing", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			await w.workspace("B", w.team);
@@ -95,7 +94,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 
 	// Astra, ERNDL-1343 round 1: where the release lands decides, not where the last move was.
 	it("drops where it is released, though the last move was elsewhere", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
@@ -129,7 +128,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 
 	// Astra, ERNDL-1343 round 1: one coalesced pointer move, then the release.
 	it("drops where it is released after one large pointer move", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team),
 				b = await w.workspace("B", w.team);

@@ -1,6 +1,6 @@
 // The coordinator's threads against a mock ctrl-agent: a thread runs on Haiku without the
 // thread tools and reports to /agent/thread-done; the fifth is refused; a stopped one still reports.
-// Run: CTRL_PI_BIN=<path to pi 1.8.0> node --test packages/ctrl/tests/*.test.mjs
+// Run: CTRL_PI_BIN=<path to pi 1.10.0> node --test packages/ctrl/tests/*.test.mjs
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

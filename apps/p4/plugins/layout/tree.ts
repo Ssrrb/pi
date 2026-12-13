@@ -15,10 +15,10 @@ export type PaneSplit = {
 };
 
 /** A pane's id, as its host names it: made where the host registers its panes (admin: its tab keys). */
-export type PaneId = Brand<string, "@earendil-works/p4-layout.pane">;
+export type PaneId = Brand<string, "pi.layout.pane">;
 
 /** A group's id in its tree: made here (`FIRST_GROUP`, a split's new group) and by a stored tree's parse. */
-export type PaneGroupId = Brand<string, "@earendil-works/p4-layout.paneGroup">;
+export type PaneGroupId = Brand<string, "pi.layout.paneGroup">;
 
 /** A group of tabs: its id (unique in the tree), its panes by id in tab order, and the active one (`null`: none). */
 export type PaneGroup = {
@@ -160,27 +160,6 @@ export function keepPanes(tree: PaneNode, keep: (pane: PaneId) => boolean): Pane
 		return { ...group, tabs, active };
 	});
 	return tidy(pruned) ?? null;
-}
-
-/** Whether `a` and `b` are the same tree, compared field by field (a view sets a new tree only when it changed). */
-export function sameTree(a: PaneNode, b: PaneNode): boolean {
-	if (a === b) return true;
-	if (a.kind === "group" || b.kind === "group") {
-		return (
-			a.kind === "group" &&
-			b.kind === "group" &&
-			a.paneGroup === b.paneGroup &&
-			a.active === b.active &&
-			a.tabs.length === b.tabs.length &&
-			a.tabs.every((tab, index) => tab === b.tabs[index])
-		);
-	}
-	return (
-		a.direction === b.direction &&
-		a.children.length === b.children.length &&
-		a.sizes.every((size, index) => size === b.sizes[index]) &&
-		a.children.every((child, index) => sameTree(child, b.children[index]!))
-	);
 }
 
 /**

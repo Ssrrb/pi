@@ -12,12 +12,12 @@ const messages = fixedProbePlugin.messages({
 		use: "Use",
 		crew: "Crew",
 		bare: "Bare",
-		fixedInCrew: "Part of this crew: it can't be removed, moved or linked elsewhere.",
+		fixedInCrew: "Part of this crew: it can't be removed or moved.",
 	},
 });
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	workspacePage(self, Crew, { title: label("crew"), Icon: FolderIcon, fixedLine: label("fixedInCrew") });
-	workspacePage(self, Bare, { title: label("bare"), Icon: FolderIcon });
+	workspacePage(self, Crew, { title: label("crew"), icon: FolderIcon, fixedLine: label("fixedInCrew") });
+	workspacePage(self, Bare, { title: label("bare"), icon: FolderIcon });
 });
