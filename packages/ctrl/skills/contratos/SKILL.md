@@ -5,7 +5,7 @@ description: Find and send this obra's contracts (contratos de subcontrato) and 
 
 # Contratos
 
-1. Find the contract with `listCtrlContracts` (from a codemode script, via `searchTools("contratos")`), and its adendas with `listCtrlAdendas`. Match by subcontratista name or object; if several match, report the candidates instead of picking one.
-2. To answer a question about terms (monto, plazo, anticipo, retención), read the contract's text from the obra's files (`mcp__ctrl__searchObra`, then open the file under ~/ctrl) and quote the clause you used.
+1. Find the contract with `ctrl listCtrlContracts`, and its adendas with `ctrl listCtrlAdendas '{"contractId":"..."}'` (check the argument names with `ctrl help listCtrlAdendas`). Match by subcontratista name or object; if several match, report the candidates instead of picking one.
+2. To answer a question about terms (monto, plazo, anticipo, retención), read the contract's text from the obra's files (`ctrl searchObra`, then open the file under ~/ctrl) and quote the clause you used.
 3. To send it, use `sendCtrlDocument`: Ctrl+ prints it with the company's template. The PDF lands on this computer; report its path.
 4. New contracts and adendas are registered in Ctrl+ by the company's admin, not here.

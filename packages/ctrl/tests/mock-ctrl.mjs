@@ -1,5 +1,5 @@
 // A stand-in for ctrl-agent in tests: /llm for Anthropic and OpenCode Go (scripted replies, streamed
-// in each provider's SSE format), /agent/thread-done and /agent/mcp (absent: no Ctrl+ in tests).
+// in each provider's SSE format), /agent/thread-done and /agent/tools (absent: no Ctrl+ in tests).
 import { createServer } from "node:http";
 
 const sse = (res, events) => {

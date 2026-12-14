@@ -51,9 +51,9 @@ export default function memory(pi: ExtensionAPI) {
 			if (target(event.input.path, ctx.cwd) !== realDir(MEMORY_PATH)) return;
 			return { block: true, reason: "Threads do not edit the obra memory. Put lasting facts in your report." };
 		}
-		// shortcut: a thread's shell or codemode write to the memory is caught by name only; a script that
+		// shortcut: a thread's shell write to the memory is caught by name only; a script that
 		// builds the path is not. Move the memory out of the threads' reach (file permissions) if that ever matters
-		if ((event.toolName === "bash" || event.toolName === "codemode") && /AGENTS\.md/i.test(JSON.stringify(event.input))) {
+		if (event.toolName === "bash" && /AGENTS\.md/i.test(JSON.stringify(event.input))) {
 			return { block: true, reason: "Threads do not touch the obra memory. Put lasting facts in your report." };
 		}
 	});
