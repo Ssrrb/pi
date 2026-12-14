@@ -18,3 +18,11 @@ test("setup writes no MCP config and removes a stale one", () => {
 	assert.equal(JSON.stringify(settings).includes("codemode"), false);
 	assert.match(readFileSync(join(AGENT_DIR, "SYSTEM.md"), "utf8"), /TN-12 Torre/);
 });
+
+test("the app gets its own prompt: the company, Markdown, data only through ctrl", () => {
+	setupAgentHome({ codigo: "", nombre: "Constructora Sur", agentUrl: "http://127.0.0.1:3000", modo: "app" });
+	const system = readFileSync(join(AGENT_DIR, "SYSTEM.md"), "utf8");
+	assert.match(system, /construction company Constructora Sur/);
+	assert.match(system, /only through the `ctrl` command/);
+	assert.doesNotMatch(system, /thread/i);
+});

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { lastUserText, startMockCtrl } from "./mock-ctrl.mjs";
+import { declaredTools, lastUserText, startMockCtrl } from "./mock-ctrl.mjs";
 import { runTurn } from "./run-turn.mjs";
 
 const dbRows = (home, sql) => {
@@ -168,4 +168,27 @@ test("a turn that fails prints an error and exits 1", async () => {
 	const { code, out } = await runTurn(home, "http://127.0.0.1:9", { text: "hola" });
 	assert.equal(code, 1);
 	assert.ok(out.error);
+});
+
+test("in the app a turn gets the company prompt and no thread tools, only send_file", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
+	const mock = await startMockCtrl({ reply: () => ({ text: "ok" }) });
+	try {
+		const { code, err } = await runTurn(home, mock.url, {
+			text: "¿cuánto certificamos en noviembre?",
+			platform: "App",
+			chat: "chat-1",
+			modo: "app",
+			obra: { codigo: "", nombre: "Constructora Sur" },
+		});
+		assert.equal(code, 0, err);
+		const system = JSON.stringify(mock.calls[0].body.system);
+		assert.match(system, /construction company Constructora Sur, in its desktop app/);
+		assert.doesNotMatch(system, /Hand the work to a thread/);
+		const tools = declaredTools(mock.calls[0].body);
+		assert.ok(tools.includes("send_file"), tools.join(","));
+		assert.equal(tools.some((t) => t.startsWith("thread_")), false, tools.join(","));
+	} finally {
+		await mock.close();
+	}
 });

@@ -8,7 +8,8 @@
 //   attachments: ["/home/daytona/work/inbox/factura-1.jpg"],
 //   thread (kind "report": the thread's name),
 //   ticket (opaque; handed to threads so their report returns to this chat),
-//   obra: { codigo, nombre }, agentUrl
+//   obra: { codigo, nombre }, agentUrl,
+//   modo ("app": the company's desktop app: its own prompt and no threads; absent: an obra's chats)
 // }
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -51,7 +52,7 @@ const readOutbox = (path) =>
 
 const main = async () => {
 	const input = await readStdin();
-	setupAgentHome({ ...input.obra, agentUrl: input.agentUrl });
+	setupAgentHome({ ...input.obra, agentUrl: input.agentUrl, modo: input.modo });
 	const db = openDb();
 	logMessage(db, {
 		platform: input.platform,
@@ -75,6 +76,8 @@ const main = async () => {
 			prompt: promptFor(input),
 			env: {
 				CTRL_ROLE: "coordinator",
+				// The app answers in the same request: a thread's report would have no chat to come back to
+				CTRL_THREADS: input.modo === "app" ? "off" : "on",
 				// Threads started in this turn post their report here
 				CTRL_AGENT_URL: input.agentUrl,
 				CTRL_OUTBOX: outbox,
