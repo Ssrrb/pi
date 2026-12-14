@@ -17,6 +17,8 @@ const server = createServer(async (req, res) => {
 	if (req.method === "GET" && req.url === "/agent/tools") return res.writeHead(200).end("searchObra: Search everything.\n");
 	if (req.method === "GET" && req.url === "/agent/tools/searchObra") return send(200, { description: "Search.", input: { type: "object" } });
 	if (req.method === "GET") return send(404, { error: "No tool named x." });
+	if (body.length > 50) return send(413, { error: "Request too large." });
+	if (req.url === "/agent/tools/html") return res.writeHead(502).end("<html>bad gateway</html>");
 	const args = JSON.parse(body);
 	if (args.query === "no") return send(200, { text: "Ctrl+ doesn't show that.", isError: true });
 	return send(200, { text: `found ${args.query}` });
@@ -60,5 +62,18 @@ test("a refusal exits 1 with the tool's words; bad usage exits 2 before any requ
 	assert.equal((await run(["../x", "{}"])).code, 2);
 	assert.equal(seen.length, before);
 	assert.match((await run([], { token: "bad" })).stderr, /token expired or is invalid/);
+});
+
+test("an error status is a failure with one line, never an empty success or a stack trace", async () => {
+	const big = await run(["searchObra", JSON.stringify({ query: "x".repeat(100) })]);
+	assert.deepEqual([big.code, big.stderr], [1, "Request too large.\n"]);
+	const html = await run(["html", "{}"]);
+	assert.deepEqual([html.code, html.stderr], [1, "ctrl: html failed (502).\n"]);
+	const helpHtml = await run(["help", "html"]);
+	assert.equal(helpHtml.code, 1);
+	assert.doesNotMatch(helpHtml.stderr, /SyntaxError|at /);
 	server.close();
+	const down = await run(["searchObra", "{}"]);
+	assert.equal(down.code, 1);
+	assert.match(down.stderr, /could not be reached/);
 });

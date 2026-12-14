@@ -19,14 +19,27 @@ const base = process.env.CTRL_AGENT_URL?.replace(/\/+$/, "");
 if (!base || !process.env.CTRL_TOKEN) fail("ctrl: CTRL_AGENT_URL and CTRL_TOKEN must be set (they are, inside a turn).", 2);
 
 const request = async (path, init = {}) => {
-	const res = await fetch(`${base}/agent/tools${path}`, {
-		...init,
-		headers: { Authorization: `Bearer ${process.env.CTRL_TOKEN}`, "Content-Type": "application/json" },
-		signal: AbortSignal.timeout(TIMEOUT_MS),
-	});
-	const text = await res.text();
-	if (res.status === 401) fail("ctrl: the obra token expired or is invalid.");
-	return { status: res.status, text };
+	try {
+		const res = await fetch(`${base}/agent/tools${path}`, {
+			...init,
+			headers: { Authorization: `Bearer ${process.env.CTRL_TOKEN}`, "Content-Type": "application/json" },
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+		});
+		const text = await res.text();
+		if (res.status === 401) fail("ctrl: the obra token expired or is invalid.");
+		return { status: res.status, text };
+	} catch (error) {
+		return fail(`ctrl: Ctrl+ could not be reached (${error?.name ?? "error"}). Try again in a minute.`);
+	}
+};
+
+// The server's JSON, or a one-line failure naming the status: never a stack trace in the model's context
+const json = ({ status, text }, what) => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return fail(`ctrl: ${what} failed (${status}).`);
+	}
 };
 
 const readStdin = async () => {
@@ -43,9 +56,10 @@ if (!first || first === "--help" || first === "-h") {
 	process.stdout.write(text + "\nctrl help <tool> shows one's arguments; ctrl <tool> '<json>' calls it.\n");
 } else if (first === "help") {
 	if (!second || !name.test(second)) fail("ctrl help <tool>", 2);
-	const { status, text } = await request(`/${second}`);
-	if (status !== 200) fail(JSON.parse(text).error ?? `ctrl: ${status}`);
-	const { description, input } = JSON.parse(text);
+	const response = await request(`/${second}`);
+	const body = json(response, "help");
+	if (response.status !== 200) fail(body.error ?? `ctrl: help failed (${response.status}).`);
+	const { description, input } = body;
 	process.stdout.write(`${second}: ${description}\n\nArguments (JSON schema):\n${JSON.stringify(input, null, 2)}\n`);
 } else {
 	if (!name.test(first)) fail(`ctrl: not a tool name: ${first}`, 2);
@@ -55,13 +69,12 @@ if (!first || first === "--help" || first === "-h") {
 	} catch {
 		fail(`ctrl: the arguments must be one JSON object, e.g. ctrl ${first} '{"query":"hormigón"}'`, 2);
 	}
-	const { status, text } = await request(`/${first}`, { method: "POST", body: raw });
-	let result;
-	try {
-		result = JSON.parse(text);
-	} catch {
-		fail(`ctrl: ${first} failed (${status}).`);
+	const response = await request(`/${first}`, { method: "POST", body: raw });
+	const result = json(response, first);
+	// Only a 200 with the tool's text is an answer: a 413 or a gateway error is a failure, never an empty success
+	if (response.status !== 200 || typeof result.text !== "string") {
+		fail(result.text ?? result.error ?? `ctrl: ${first} failed (${response.status}).`);
 	}
-	process.stdout.write(`${result.text ?? ""}\n`);
+	process.stdout.write(`${result.text}\n`);
 	if (result.isError) process.exit(1);
 }
