@@ -7,7 +7,9 @@ import { AGENT_DIR, fill, MEMORY_PATH, THREAD_PROMPT_PATH } from "./obra.mjs";
 
 export const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const AGENT_FILES = ["SYSTEM.md", "settings.json", "models.json", "mcp.json"];
+const AGENT_FILES = ["SYSTEM.md", "settings.json", "models.json"];
+// Left by an earlier version, when Ctrl+ was an MCP server: pi would still load it
+const RETIRED_FILES = ["mcp.json"];
 
 /**
  * Writes a file only when its content changed, so pi's cached prompt prefix stays byte-identical.
@@ -32,6 +34,7 @@ export const setupAgentHome = ({ codigo, nombre, agentUrl }) => {
 	for (const file of AGENT_FILES) {
 		writeIfChanged(join(AGENT_DIR, file), fill(readFileSync(join(PACKAGE_DIR, "agent", file), "utf8"), values));
 	}
+	for (const file of RETIRED_FILES) rmSync(join(AGENT_DIR, file), { force: true });
 	writeIfChanged(THREAD_PROMPT_PATH, fill(readFileSync(join(PACKAGE_DIR, "system", "thread.md"), "utf8"), values));
 	// "wx": never empties a memory another turn created a moment ago
 	try {

@@ -5,9 +5,9 @@ description: Find, send, prepare or check certificados de avance, the obra's own
 
 # Certificados
 
-- Totals and history ("cuánto llevamos certificado"): in one codemode script, list the certificados with `listCtrlCertificates` (find it with `searchTools("certificados")`), sum the amounts per subcontrato, and print only the totals and the last certificado of each. Amounts are guaraníes.
-- Send an existing one: Ctrl+ prints it with the company's template through `sendCtrlDocument`. The PDF is saved on this computer and its path is returned; report the path so it can be sent. Never rewrite a certificado that exists.
-- Prepare a new one (armar): start it with `startCtrlCertificateDraft` from the last certificado of the same subcontrato, so it keeps Ctrl+'s sheet. Edit número, período, cantidades and montos in that HTML from the subcontrato, its earlier certificados and the obra's files (`mcp__ctrl__searchObra`). Print it with `printCtrlDraft`, save the PDF with `mcp__ctrl__saveToCarpeta`, and report its path. Say it still has to be loaded and approved in Ctrl+ by the company's admin.
+- Totals and history ("cuánto llevamos certificado"): in one script, list the certificados with `ctrl listCtrlCertificates`, sum the amounts per subcontrato, and print only the totals and the last certificado of each. Amounts are guaraníes.
+- Send an existing one: Ctrl+ prints it with the company's template through `ctrl sendCtrlDocument` (`ctrl help sendCtrlDocument` for its arguments). The PDF is saved on this computer and its path is returned; report the path so it can be sent. Never rewrite a certificado that exists.
+- Prepare a new one (armar): start it with `ctrl startCtrlCertificateDraft` from the last certificado of the same subcontrato, so it keeps Ctrl+'s sheet. Edit número, período, cantidades and montos in that HTML from the subcontrato, its earlier certificados and the obra's files (`ctrl searchObra`). Print it with `ctrl printCtrlDraft`, save the PDF with `ctrl saveToCarpeta`, and report its path. Say it still has to be loaded and approved in Ctrl+ by the company's admin.
 - Registering, signing and approving happen in Ctrl+, not here.
 
 ## Armar or check a certificado from an acta de medición
