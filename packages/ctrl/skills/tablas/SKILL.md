@@ -1,6 +1,6 @@
 ---
 name: tablas
-description: The company's tables (obras, contratos, certificados, pagos, presupuestos, facturas, taller), queried read-only with SQL. Read it before any figure from them: a balance, an avance, a ranking, a monthly series, a deviation. Only where `ctrl` lists sqlQuery.
+description: The company's tables (obras, contratos, certificados, pagos, presupuestos, facturas, taller), queried read-only with SQL. Read it before any figure from them (a balance, an avance, a ranking, a monthly series, a deviation). Only where `ctrl` lists sqlQuery.
 ---
 
 # Tablas
@@ -16,6 +16,6 @@ How the usual questions are computed:
 - Ranking of suppliers or contractors: SUM with GROUP BY. Monthly series: date_trunc by month.
 - Taller: cost per unit, open work orders, overdue preventives.
 
-Tables named ctrl_… are a copy of what the company has in Ctrl+ (obras, presupuestos and their items, contratos, certificados and their lines, facturas de proveedores, equipos, órdenes de trabajo, cronogramas, partidas and reference prices). They join by their ids. If they are missing or the person wants today's data, `ctrl traerTablasCtrl` copies them again.
+Tables named ctrl_… are a copy of what the company has in Ctrl+ (obras, presupuestos and their items, contratos, certificados and their lines, facturas de proveedores, equipos, órdenes de trabajo, cronogramas, partidas and reference prices). They join by their ids. If they are missing or the person wants today's data, say so: they are copied again from Ctrl+ in the app.
 
 Quote the export date ("datos exportados el …"): the tables are not live. Amounts in guaraníes are whole numbers.

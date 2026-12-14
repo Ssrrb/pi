@@ -185,6 +185,8 @@ test("in the app a turn gets the company prompt and no thread tools, only send_f
 		const system = JSON.stringify(mock.calls[0].body.system);
 		assert.match(system, /construction company Constructora Sur, in its desktop app/);
 		assert.doesNotMatch(system, /Hand the work to a thread/);
+		const skills = () => [...system.matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1]).sort().join(",");
+		assert.equal(skills(), "biblioteca,historial,tablas", "the app loads only the skills whose tools it has");
 		const tools = declaredTools(mock.calls[0].body);
 		assert.ok(tools.includes("send_file"), tools.join(","));
 		assert.equal(tools.some((t) => t.startsWith("thread_")), false, tools.join(","));
@@ -209,6 +211,20 @@ test("in the app each chat is its own conversation, and a turn needs a chat id",
 		const bad = await runTurn(home, mock.url, { ...app, chat: "grupo TN-12", text: "hola" });
 		assert.equal(bad.code, 1);
 		assert.match(bad.out.error, /chat id/);
+	} finally {
+		await mock.close();
+	}
+});
+
+test("an obra loads its own skills and not the app's", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
+	const mock = await startMockCtrl({ reply: () => ({ text: "ok" }) });
+	try {
+		const { code, err } = await runTurn(home, mock.url, { text: "hola" });
+		assert.equal(code, 0, err);
+		const names = [...JSON.stringify(mock.calls[0].body.system).matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1]);
+		assert.ok(names.includes("certificados"), names.join(","));
+		assert.equal(names.includes("tablas") || names.includes("biblioteca"), false, names.join(","));
 	} finally {
 		await mock.close();
 	}
