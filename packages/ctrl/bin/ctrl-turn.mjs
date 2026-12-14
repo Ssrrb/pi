@@ -42,6 +42,11 @@ const promptFor = (input) => {
 	return `[${field(input.date)} · ${field(input.platform)}, ${field(input.chat)}] ${field(input.sender)}: ${JSON.stringify(input.text ?? "")}${files ? ` ${files}` : ""}`;
 };
 
+const chatId = (chat) => {
+	if (!/^[A-Za-z0-9_-]{1,100}$/.test(chat ?? "")) throw new Error("An app turn needs its chat id (letters, digits, - and _).");
+	return chat;
+};
+
 const readOutbox = (path) =>
 	existsSync(path)
 		? readFileSync(path, "utf8")
@@ -70,22 +75,27 @@ const main = async () => {
 	mkdirSync(join(HOME, "outbox"), { recursive: true });
 	const outbox = join(HOME, "outbox", `${process.pid}.jsonl`);
 	rmSync(outbox, { force: true });
-	const reply = await withCoordinatorLock(db, () =>
-		runPi({
-			args: ["--session-id", "coordinator"],
-			prompt: promptFor(input),
-			env: {
-				CTRL_ROLE: "coordinator",
-				// The app answers in the same request: a thread's report would have no chat to come back to
-				CTRL_THREADS: input.modo === "app" ? "off" : "on",
-				// Threads started in this turn post their report here
-				CTRL_AGENT_URL: input.agentUrl,
-				CTRL_OUTBOX: outbox,
-				CTRL_TICKET: input.ticket ?? "",
-				CTRL_CHAT: input.chat ?? "",
-				CTRL_REQUESTER: input.kind === "report" ? "" : (input.sender ?? ""),
-			},
-		}),
+	// The app keeps one session per chat (its chats are separate conversations); an obra has one coordinator
+	const session = input.modo === "app" ? `app-${chatId(input.chat)}` : "coordinator";
+	const reply = await withCoordinatorLock(
+		db,
+		() =>
+			runPi({
+				args: ["--session-id", session],
+				prompt: promptFor(input),
+				env: {
+					CTRL_ROLE: "coordinator",
+					// The app answers in the same request: a thread's report would have no chat to come back to
+					CTRL_THREADS: input.modo === "app" ? "off" : "on",
+					// Threads started in this turn post their report here
+					CTRL_AGENT_URL: input.agentUrl,
+					CTRL_OUTBOX: outbox,
+					CTRL_TICKET: input.ticket ?? "",
+					CTRL_CHAT: input.chat ?? "",
+					CTRL_REQUESTER: input.kind === "report" ? "" : (input.sender ?? ""),
+				},
+			}),
+		{ name: session },
 	);
 	const files = readOutbox(outbox);
 	rmSync(outbox, { force: true });

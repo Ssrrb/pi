@@ -192,3 +192,24 @@ test("in the app a turn gets the company prompt and no thread tools, only send_f
 		await mock.close();
 	}
 });
+
+test("in the app each chat is its own conversation, and a turn needs a chat id", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
+	const mock = await startMockCtrl({ reply: () => ({ text: "ok" }) });
+	const app = { platform: "App", modo: "app", obra: { codigo: "", nombre: "Constructora Sur" } };
+	try {
+		for (const [chat, text] of [["chat-1", "primero"], ["chat-2", "segundo"], ["chat-1", "tercero"]]) {
+			const { code, err } = await runTurn(home, mock.url, { ...app, chat, text });
+			assert.equal(code, 0, err);
+		}
+		const seen = mock.calls.map((call) => JSON.stringify(call.body.messages));
+		assert.doesNotMatch(seen[1], /primero/);
+		assert.match(seen[2], /primero/);
+		assert.doesNotMatch(seen[2], /segundo/);
+		const bad = await runTurn(home, mock.url, { ...app, chat: "grupo TN-12", text: "hola" });
+		assert.equal(bad.code, 1);
+		assert.match(bad.out.error, /chat id/);
+	} finally {
+		await mock.close();
+	}
+});
