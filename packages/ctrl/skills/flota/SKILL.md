@@ -9,4 +9,4 @@ description: What can turn costly in the company's fleet (a machine about to bre
 
 Say first the total at stake and how many risks are high, then the two or three costliest with their unit, obra and action, and last the cost assumptions in one line. The costs are the tool's estimates, not facts: don't change them or make up others.
 
-If the person wants to act, offer to leave the list in a file (send_file). If tables are missing, run `ctrl traerTablasCtrl '{}'` and try again.
+If the person wants to act, offer to create the work order in Ctrl+ (the ctrl-plus skill) or to leave the list in a file (send_file). If tables are missing, run `ctrl traerTablasCtrl '{}'` and try again.

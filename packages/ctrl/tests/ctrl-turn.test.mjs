@@ -186,7 +186,7 @@ test("in the app a turn gets the company prompt and no thread tools, only send_f
 		assert.match(system, /construction company Constructora Sur, in its desktop app/);
 		assert.doesNotMatch(system, /Hand the work to a thread/);
 		const skills = () => [...system.matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1]).sort().join(",");
-		assert.equal(skills(), "biblioteca,digitalizar,flota,historial,presupuesto,pronosticar,tablas", "the app loads only the skills whose tools it has");
+		assert.equal(skills(), "biblioteca,ctrl-plus,digitalizar,flota,historial,presupuesto,pronosticar,tablas", "the app loads only the skills whose tools it has");
 		const tools = declaredTools(mock.calls[0].body);
 		assert.ok(tools.includes("send_file"), tools.join(","));
 		assert.equal(tools.some((t) => t.startsWith("thread_")), false, tools.join(","));
@@ -224,7 +224,7 @@ test("an obra loads its own skills and not the app's", async () => {
 		assert.equal(code, 0, err);
 		const names = [...JSON.stringify(mock.calls[0].body.system).matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1]);
 		assert.ok(names.includes("certificados"), names.join(","));
-		assert.equal(["tablas", "biblioteca", "pronosticar", "digitalizar", "presupuesto", "flota"].some((n) => names.includes(n)), false, names.join(","));
+		assert.equal(["tablas", "biblioteca", "pronosticar", "digitalizar", "presupuesto", "flota", "ctrl-plus"].some((n) => names.includes(n)), false, names.join(","));
 	} finally {
 		await mock.close();
 	}
