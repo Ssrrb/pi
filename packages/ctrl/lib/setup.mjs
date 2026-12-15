@@ -10,8 +10,8 @@ export const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AGENT_FILES = ["models.json"];
 // Each mode loads only the skills whose tools it has: the app serves the company's tables and Biblioteca,
 // an obra its Ctrl+ tools (ctrl-agent's /agent/tools)
-const APP_SKILLS = ["tablas", "biblioteca", "historial"];
-const NOT_OBRA_SKILLS = ["tablas", "biblioteca"];
+const NOT_OBRA_SKILLS = ["tablas", "biblioteca", "pronosticar", "digitalizar", "presupuesto", "flota", "ctrl-plus"];
+const APP_SKILLS = [...NOT_OBRA_SKILLS, "historial"];
 // Left by an earlier version, when Ctrl+ was an MCP server: pi would still load it
 const RETIRED_FILES = ["mcp.json"];
 
