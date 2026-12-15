@@ -9,8 +9,12 @@
 //   thread (kind "report": the thread's name),
 //   ticket (opaque; handed to threads so their report returns to this chat),
 //   obra: { codigo, nombre }, agentUrl,
-//   modo ("app": the company's desktop app: its own prompt and no threads; absent: an obra's chats)
+//   modo ("app": the company's desktop app: its own prompt; absent: an obra's chats),
+//   hilos (with modo "app": the coordinator hands work to threads, whose reports the app takes at agentUrl;
+//     without it the app's coordinator works itself)
 // }
+// env: CTRL_TOKEN (this turn's), CTRL_THREAD_TOKEN (optional: the one threads started in this turn carry instead,
+// when the turn's own dies with the turn, as the app's does)
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { HOME, logMessage, openDb, withCoordinatorLock } from "../lib/obra.mjs";
@@ -57,7 +61,8 @@ const readOutbox = (path) =>
 
 const main = async () => {
 	const input = await readStdin();
-	setupAgentHome({ ...input.obra, agentUrl: input.agentUrl, modo: input.modo });
+	const threads = input.modo !== "app" || input.hilos === true;
+	setupAgentHome({ ...input.obra, agentUrl: input.agentUrl, modo: input.modo, threads });
 	const db = openDb();
 	logMessage(db, {
 		platform: input.platform,
@@ -85,8 +90,8 @@ const main = async () => {
 				prompt: promptFor(input),
 				env: {
 					CTRL_ROLE: "coordinator",
-					// The app answers in the same request: a thread's report would have no chat to come back to
-					CTRL_THREADS: input.modo === "app" ? "off" : "on",
+					// The app without hilos answers in the same request: a thread's report would have no chat to come back to
+					CTRL_THREADS: threads ? "on" : "off",
 					// Threads started in this turn post their report here
 					CTRL_AGENT_URL: input.agentUrl,
 					CTRL_OUTBOX: outbox,

@@ -7,10 +7,10 @@ const CTRL_TURN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "ct
 const OBRA = { codigo: "TN-12", nombre: "Torre Norte" };
 
 /** Runs one ctrl-turn in `home` as the sandbox would, with no provider key in its environment. */
-export const runTurn = (home, agentUrl, message) =>
+export const runTurn = (home, agentUrl, message, env = {}) =>
 	new Promise((resolve) => {
 		const child = spawn(process.execPath, ["--no-warnings=ExperimentalWarning", CTRL_TURN], {
-			env: { PATH: process.env.PATH, HOME: home, CTRL_TOKEN: "ctrl1.test.token", CTRL_PI_BIN: process.env.CTRL_PI_BIN ?? "pi" },
+			env: { PATH: process.env.PATH, HOME: home, CTRL_TOKEN: "ctrl1.test.token", CTRL_PI_BIN: process.env.CTRL_PI_BIN ?? "pi", ...env },
 		});
 		let out = "";
 		let err = "";
