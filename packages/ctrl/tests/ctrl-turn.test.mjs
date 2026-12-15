@@ -1,7 +1,7 @@
 // ctrl-turn against a mock ctrl-agent: the reply, the obra.db log, the memory, long output and the obra lock.
 // Run: CTRL_PI_BIN=<path to pi 1.10.0> node --test packages/ctrl/tests/*.test.mjs
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -186,7 +186,7 @@ test("in the app a turn gets the company prompt and no thread tools, only send_f
 		assert.match(system, /construction company Constructora Sur, in its desktop app/);
 		assert.doesNotMatch(system, /Hand the work to a thread/);
 		const skills = () => [...system.matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1]).sort().join(",");
-		assert.equal(skills(), "biblioteca,historial,tablas", "the app loads only the skills whose tools it has");
+		assert.equal(skills(), "biblioteca,ctrlmas,digitalizar,flota,historial,nube,panel,presupuesto,pronosticar,revisar,tablas", "the app loads only the skills whose tools it has");
 		const tools = declaredTools(mock.calls[0].body);
 		assert.ok(tools.includes("send_file"), tools.join(","));
 		assert.equal(tools.some((t) => t.startsWith("thread_")), false, tools.join(","));
@@ -224,7 +224,34 @@ test("an obra loads its own skills and not the app's", async () => {
 		assert.equal(code, 0, err);
 		const names = [...JSON.stringify(mock.calls[0].body.system).matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1]);
 		assert.ok(names.includes("certificados"), names.join(","));
-		assert.equal(names.includes("tablas") || names.includes("biblioteca"), false, names.join(","));
+		assert.equal(names.some((n) => ["tablas", "biblioteca", "revisar", "ctrlmas"].includes(n)), false, names.join(","));
+	} finally {
+		await mock.close();
+	}
+});
+
+test("in the app each command asks the app first, and a refused one doesn't run", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-turn-"));
+	let toolResult = "";
+	const mock = await startMockCtrl({
+		approve: () => ({ allow: false, reason: "A card is waiting for the person. End your turn." }),
+		reply: ({ body }) => {
+			const last = lastUserText(body);
+			if (last.includes("corré")) return { tool: { name: "bash", input: { command: "touch ~/hecho" } } };
+			toolResult = last;
+			return { text: "listo" };
+		},
+	});
+	try {
+		const { code, err } = await runTurn(home, mock.url, { text: "corré", platform: "App", chat: "chat-1", modo: "app", obra: { codigo: "", nombre: "Constructora Sur" } });
+		assert.equal(code, 0, err);
+		assert.deepEqual(mock.approvals.map((a) => [a.auth, a.command]), [["Bearer ctrl1.test.token", "touch ~/hecho"]]);
+		assert.match(toolResult, /A card is waiting/);
+		assert.equal(existsSync(join(home, "hecho")), false);
+		// An obra's turn never asks
+		await runTurn(home, mock.url, { text: "corré" });
+		assert.equal(mock.approvals.length, 1);
+		assert.equal(existsSync(join(home, "hecho")), true);
 	} finally {
 		await mock.close();
 	}

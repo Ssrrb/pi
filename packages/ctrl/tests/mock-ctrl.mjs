@@ -69,8 +69,9 @@ const readBody = async (req) => {
  * Starts the mock. `reply({ provider, body, n })` returns `{ text }` or `{ tool: { name, input } }`,
  * or a Promise of one; `delayMs` holds each model answer to make overlapping turns visible.
  */
-export const startMockCtrl = async ({ reply, delayMs = 0 }) => {
+export const startMockCtrl = async ({ reply, delayMs = 0, approve = () => ({ allow: true }) }) => {
 	const calls = [];
+	const approvals = [];
 	const reports = [];
 	let n = 0;
 	const server = createServer(async (req, res) => {
@@ -79,6 +80,11 @@ export const startMockCtrl = async ({ reply, delayMs = 0 }) => {
 		if (req.url === "/agent/thread-done") {
 			reports.push({ auth, ...body });
 			res.writeHead(200).end("{}");
+			return;
+		}
+		if (req.url === "/agent/approval") {
+			approvals.push({ auth, ...body });
+			res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(approve(body)));
 			return;
 		}
 		const provider = req.url?.startsWith("/llm/anthropic/") ? "anthropic" : req.url?.startsWith("/llm/opencode-go/") ? "opencode-go" : null;
@@ -95,7 +101,7 @@ export const startMockCtrl = async ({ reply, delayMs = 0 }) => {
 	});
 	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 	const { port } = server.address();
-	return { url: `http://127.0.0.1:${port}`, calls, reports, close: () => new Promise((resolve) => server.close(resolve)) };
+	return { url: `http://127.0.0.1:${port}`, calls, reports, approvals, close: () => new Promise((resolve) => server.close(resolve)) };
 };
 
 /** The last user text a provider request carries, whatever the API shape. */

@@ -12,8 +12,8 @@ packages/ctrl/
 │   ├── settings.json   # model, compaction, this package (no MCP: Ctrl+ is the `ctrl` command)
 │   ├── models.json     # Anthropic (coordinator and threads) and OpenCode Go (DeepSeek, kept as an option) through ctrl-agent's /llm
 ├── system/thread.md    # thread system prompt (not under prompts/: that folder is for prompt templates)
-├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (coordinator-only, prune reminder); long shell output keeps pi's own 50 KB cut and "Full output: <path>" note, read on in parts as the prompts say
-├── skills/             # cargar-factura, certificados, contratos, buscar-en-obra, historial, formularios; tablas, biblioteca (the app's own tools through ctrl)
+├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (coordinator-only, prune reminder), approval.ts (the app asks the person before a command); long shell output keeps pi's own 50 KB cut and "Full output: <path>" note, read on in parts as the prompts say
+├── skills/             # cargar-factura, certificados, contratos, buscar-en-obra, historial, formularios; tablas, biblioteca, panel, digitalizar, revisar, pronosticar, nube, ctrlmas, presupuesto, flota (the app's own tools through ctrl)
 ├── lib/                # obra.db, the coordinator lock, template filling, running pi
 ├── bin/
 │   ├── ctrl-turn.mjs   # one coordinator turn: stdin JSON in, {"text","files"} out

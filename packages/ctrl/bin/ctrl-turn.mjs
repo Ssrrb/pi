@@ -87,6 +87,8 @@ const main = async () => {
 					CTRL_ROLE: "coordinator",
 					// The app answers in the same request: a thread's report would have no chat to come back to
 					CTRL_THREADS: input.modo === "app" ? "off" : "on",
+					// The app asks the person before a command that isn't a lone ctrl call, once the chat read documents (extensions/approval.ts)
+					CTRL_APPROVAL: input.modo === "app" ? "on" : "off",
 					// Threads started in this turn post their report here
 					CTRL_AGENT_URL: input.agentUrl,
 					CTRL_OUTBOX: outbox,
