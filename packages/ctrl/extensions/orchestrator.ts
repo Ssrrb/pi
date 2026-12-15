@@ -35,7 +35,8 @@ const launch = (name: string) => {
 			cwd: homedir(),
 			detached: true,
 			stdio: ["ignore", log, log],
-			env: process.env,
+			// A thread outlives the turn that started it: it carries the token meant for that, when there is one
+			env: { ...process.env, CTRL_TOKEN: process.env.CTRL_THREAD_TOKEN || process.env.CTRL_TOKEN, CTRL_THREAD_TOKEN: "" },
 		});
 		// A spawn failure (process limit) leaves no pid, which started() reports; unheard it would end this pi
 		child.on("error", () => {});

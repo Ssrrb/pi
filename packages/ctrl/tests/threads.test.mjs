@@ -112,3 +112,29 @@ test("a thread stopped mid-run still reports how far it got", async () => {
 		await mock.close();
 	}
 });
+
+test("in the app with hilos, the coordinator starts threads, and they report to the app with the thread token", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-threads-"));
+	const mock = await coordinatorMock(() => ({ text: "Certificado 11: Gs. 1.250.000.000." }));
+	const app = { platform: "App", modo: "app", hilos: true, chat: "chat-1", ticket: "chat-1", obra: { codigo: "", nombre: "Constructora Sur" } };
+	try {
+		const turn = await runTurn(home, mock.url, { ...app, text: "arrancá" }, { CTRL_THREAD_TOKEN: "app1.thread.token" });
+		assert.equal(turn.code, 0, turn.err);
+		const system = JSON.stringify(mock.calls[0].body.system);
+		assert.match(system, /construction company Constructora Sur, in its desktop app/);
+		assert.match(system, /<threads>/);
+		const tools = declaredTools(mock.calls[0].body);
+		assert.ok(tools.includes("thread_start"), tools.join(","));
+		const [report] = await until(() => mock.reports.length && mock.reports, "the report");
+		assert.equal(report.ticket, "chat-1");
+		assert.equal(report.auth, "Bearer app1.thread.token");
+		const threadCall = mock.calls.find((c) => lastUserText(c.body).startsWith("[hilo "));
+		assert.match(JSON.stringify(threadCall.body.system), /construction company Constructora Sur, in its desktop app/);
+		const db = obraDb(home);
+		await until(() => db.prepare("select status from threads").get()?.status === "idle", "the thread to go idle", 10_000);
+		assert.equal(db.prepare("select chat from threads").get().chat, "chat-1");
+		db.close();
+	} finally {
+		await mock.close();
+	}
+});

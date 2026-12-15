@@ -35,10 +35,12 @@ const writeIfChanged = (path, content) => {
  * Fills the templates for this obra (or, with modo "app", this company in its desktop app) and gateway.
  * Never touches the memory beyond creating it.
  */
-export const setupAgentHome = ({ codigo, nombre, agentUrl, modo }) => {
+export const setupAgentHome = ({ codigo, nombre, agentUrl, modo, threads = modo !== "app" }) => {
 	if (!agentUrl) throw new Error("agentUrl is required");
-	const values = { codigo, nombre, CTRL_AGENT_URL: agentUrl.replace(/\/+$/, ""), CTRL_PACKAGE: PACKAGE_DIR };
-	// The app has its own prompt: one company rather than one obra, Markdown, no threads, data only through ctrl
+	// The app's prompt names its thread rules only when its coordinator has threads (ctrl-turn's hilos)
+	const appThreads = modo === "app" && threads ? readFileSync(join(PACKAGE_DIR, "agent", "threads-app.md"), "utf8") : "";
+	const values = { codigo, nombre, CTRL_AGENT_URL: agentUrl.replace(/\/+$/, ""), CTRL_PACKAGE: PACKAGE_DIR, APP_THREADS: appThreads };
+	// The app has its own prompt: one company rather than one obra, Markdown, data only through ctrl
 	const system = modo === "app" ? "SYSTEM-app.md" : "SYSTEM.md";
 	writeIfChanged(join(AGENT_DIR, "SYSTEM.md"), fill(readFileSync(join(PACKAGE_DIR, "agent", system), "utf8"), values));
 	const settings = JSON.parse(fill(readFileSync(join(PACKAGE_DIR, "agent", "settings.json"), "utf8"), values));
@@ -53,7 +55,8 @@ export const setupAgentHome = ({ codigo, nombre, agentUrl, modo }) => {
 		writeIfChanged(join(AGENT_DIR, file), fill(readFileSync(join(PACKAGE_DIR, "agent", file), "utf8"), values));
 	}
 	for (const file of RETIRED_FILES) rmSync(join(AGENT_DIR, file), { force: true });
-	writeIfChanged(THREAD_PROMPT_PATH, fill(readFileSync(join(PACKAGE_DIR, "system", "thread.md"), "utf8"), values));
+	const thread = modo === "app" ? "thread-app.md" : "thread.md";
+	writeIfChanged(THREAD_PROMPT_PATH, fill(readFileSync(join(PACKAGE_DIR, "system", thread), "utf8"), values));
 	// "wx": never empties a memory another turn created a moment ago
 	try {
 		writeFileSync(MEMORY_PATH, "", { flag: "wx" });
