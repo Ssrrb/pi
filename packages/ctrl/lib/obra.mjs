@@ -142,15 +142,16 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * Runs work while holding the coordinator lock, so the coordinator's session file has one writer.
  * The lock is a row in obra.db taken inside BEGIN IMMEDIATE; a row left by a dead process is taken over.
+ * `name` is the session it guards: the app has one per chat.
  */
-export const withCoordinatorLock = async (db, work, { timeoutMs = 25 * 60_000 } = {}) => {
+export const withCoordinatorLock = async (db, work, { timeoutMs = 25 * 60_000, name = "coordinator" } = {}) => {
 	const deadline = Date.now() + timeoutMs;
 	const self = procOf(process.pid) ?? String(process.pid);
 	const take = () =>
 		transaction(db, () => {
-			const row = db.prepare("select proc from locks where name = 'coordinator'").get();
+			const row = db.prepare("select proc from locks where name = ?").get(name);
 			if (row && row.proc !== self && procAlive(row.proc)) return false;
-			db.prepare("insert or replace into locks (name, proc, at) values ('coordinator', ?, ?)").run(self, now());
+			db.prepare("insert or replace into locks (name, proc, at) values (?, ?, ?)").run(name, self, now());
 			return true;
 		});
 	// Another writer holding obra.db past the busy timeout is a wait, not a failed turn
@@ -169,7 +170,7 @@ export const withCoordinatorLock = async (db, work, { timeoutMs = 25 * 60_000 } 
 	try {
 		return await work();
 	} finally {
-		db.prepare("delete from locks where name = 'coordinator' and proc = ?").run(self);
+		db.prepare("delete from locks where name = ? and proc = ?").run(name, self);
 	}
 };
 

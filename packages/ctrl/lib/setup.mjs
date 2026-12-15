@@ -7,7 +7,11 @@ import { AGENT_DIR, fill, MEMORY_PATH, THREAD_PROMPT_PATH } from "./obra.mjs";
 
 export const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const AGENT_FILES = ["SYSTEM.md", "settings.json", "models.json"];
+const AGENT_FILES = ["models.json"];
+// Each mode loads only the skills whose tools it has: the app serves the company's tables and Biblioteca,
+// an obra its Ctrl+ tools (ctrl-agent's /agent/tools)
+const APP_SKILLS = ["tablas", "biblioteca", "historial"];
+const NOT_OBRA_SKILLS = ["tablas", "biblioteca"];
 // Left by an earlier version, when Ctrl+ was an MCP server: pi would still load it
 const RETIRED_FILES = ["mcp.json"];
 
@@ -27,10 +31,24 @@ const writeIfChanged = (path, content) => {
 	}
 };
 
-/** Fills the templates for this obra and gateway. Never touches the obra memory beyond creating it. */
-export const setupAgentHome = ({ codigo, nombre, agentUrl }) => {
+/**
+ * Fills the templates for this obra (or, with modo "app", this company in its desktop app) and gateway.
+ * Never touches the memory beyond creating it.
+ */
+export const setupAgentHome = ({ codigo, nombre, agentUrl, modo }) => {
 	if (!agentUrl) throw new Error("agentUrl is required");
 	const values = { codigo, nombre, CTRL_AGENT_URL: agentUrl.replace(/\/+$/, ""), CTRL_PACKAGE: PACKAGE_DIR };
+	// The app has its own prompt: one company rather than one obra, Markdown, no threads, data only through ctrl
+	const system = modo === "app" ? "SYSTEM-app.md" : "SYSTEM.md";
+	writeIfChanged(join(AGENT_DIR, "SYSTEM.md"), fill(readFileSync(join(PACKAGE_DIR, "agent", system), "utf8"), values));
+	const settings = JSON.parse(fill(readFileSync(join(PACKAGE_DIR, "agent", "settings.json"), "utf8"), values));
+	settings.packages = [
+		{
+			source: PACKAGE_DIR,
+			skills: modo === "app" ? APP_SKILLS.map((name) => `skills/${name}`) : NOT_OBRA_SKILLS.map((name) => `!skills/${name}`),
+		},
+	];
+	writeIfChanged(join(AGENT_DIR, "settings.json"), `${JSON.stringify(settings, null, "\t")}\n`);
 	for (const file of AGENT_FILES) {
 		writeIfChanged(join(AGENT_DIR, file), fill(readFileSync(join(PACKAGE_DIR, "agent", file), "utf8"), values));
 	}

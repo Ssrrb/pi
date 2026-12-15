@@ -73,6 +73,30 @@ export default function orchestrator(pi: ExtensionAPI) {
 	if (process.env.CTRL_ROLE === "thread") return;
 	const db = openDb();
 
+	// In the app (CTRL_THREADS=off) the coordinator works itself: only send_file
+	if (process.env.CTRL_THREADS !== "off") registerThreadTools(pi, db);
+
+	pi.registerTool({
+		name: "send_file",
+		label: "Send file",
+		description: "Attach a file from this computer to your reply, so the person receives it in the chat.",
+		parameters: Type.Object({
+			path: Type.String({ description: "Path of the file on this computer" }),
+			caption: Type.Optional(Type.String({ description: "Optional short caption" })),
+		}),
+		async execute(_id, { path, caption }) {
+			const outbox = process.env.CTRL_OUTBOX;
+			if (!outbox) throw new Error("Files can only be sent while answering a message.");
+			const full = resolve(homedir(), path.replace(/^~\//, ""));
+			const stat = statSync(full, { throwIfNoEntry: false });
+			if (!stat?.isFile()) throw new Error(`${full} is not a file. Zip a folder first.`);
+			appendFileSync(outbox, `${JSON.stringify({ path: full, caption })}\n`);
+			return text(`Attached ${full}.`);
+		},
+	});
+}
+
+function registerThreadTools(pi: ExtensionAPI, db: ReturnType<typeof openDb>) {
 	pi.registerTool({
 		name: "thread_start",
 		label: "Start thread",
@@ -176,25 +200,6 @@ export default function orchestrator(pi: ExtensionAPI) {
 					)
 					.join("\n"),
 			);
-		},
-	});
-
-	pi.registerTool({
-		name: "send_file",
-		label: "Send file",
-		description: "Attach a file from this computer to your reply, so the person receives it in the chat.",
-		parameters: Type.Object({
-			path: Type.String({ description: "Path of the file on this computer" }),
-			caption: Type.Optional(Type.String({ description: "Optional short caption" })),
-		}),
-		async execute(_id, { path, caption }) {
-			const outbox = process.env.CTRL_OUTBOX;
-			if (!outbox) throw new Error("Files can only be sent while answering a message.");
-			const full = resolve(homedir(), path.replace(/^~\//, ""));
-			const stat = statSync(full, { throwIfNoEntry: false });
-			if (!stat?.isFile()) throw new Error(`${full} is not a file. Zip a folder first.`);
-			appendFileSync(outbox, `${JSON.stringify({ path: full, caption })}\n`);
-			return text(`Attached ${full}.`);
 		},
 	});
 }
