@@ -1,8 +1,5 @@
-// One tool call's card, in an opened activity: the card its tool's plugin gives (`toolCard`), else the generic card
-// (its words `cardWords`' generic ones, its detail the arguments and the result, `CallResult`: what the call gave back
-// without Durable's diagnostics, a failure's error marked as one; a card's own detail may show it too), also for a
-// missing plugin. Its fields live from the call's slot while it runs, settled from its result; it re-renders at the
-// frames that change its own slot.
+// One tool call's card in an opened activity: its tool's card, else the generic card (also for a missing plugin).
+// It re-renders at the frames that change its own slot.
 
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
@@ -12,15 +9,14 @@ import { type CallStatus, type ToolCall, type ToolCard, ToolCards } from "../con
 import { messages } from "../messages.ts";
 import type { CallRef } from "../rows.ts";
 import { CodeSection } from "../step-code.tsx";
-import { useCallStatus, useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 
 /** `call`'s card. */
 export function CallRow({ call }: { readonly call: CallRef }) {
 	const { session } = useTranscript();
-	const slot = useLiveSlice(`slot:${call.toolCall}`);
-	const nested = useLiveSlice(`nested:${call.toolCall}`);
+	const [slot, nested] = useCallSlots(call);
 	const status = useCallStatus(call);
 	const cards = useRegistry(ToolCards);
 	// A call known only by its result has no arguments its tool's card could read: the generic card, until it loads.
@@ -66,10 +62,13 @@ function CardBody({ card, call }: { readonly card: ToolCard; readonly call: Tool
 /** The generic detail: the arguments, then the result (`CallResult`). */
 function GenericDetail({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
-	const args =
-		call.args.kind === "object"
-			? { code: JSON.stringify(call.args.value, null, 2), language: "json" }
-			: { code: call.args.text };
+	// Written out once per arguments, not at every frame of a running call's output.
+	const value = call.args.kind === "object" ? call.args.value : undefined;
+	const text = call.args.kind === "object" ? undefined : call.args.text;
+	const args = useMemo(
+		() => (value === undefined ? { code: text ?? "" } : { code: JSON.stringify(value, null, 2), language: "json" }),
+		[value, text],
+	);
 	return (
 		<div className={styles.cardDetail}>
 			<CodeSection label={t("arguments")} code={args} />

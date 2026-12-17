@@ -30,8 +30,10 @@ import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { SERVER, workerPrincipal } from "../src/app.ts";
+import { openConfig } from "../src/config/config-reader.ts";
+import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
 import { CurrentWorkers } from "../src/current-workers.ts";
-import { inOneDirectory } from "../src/files.ts";
+import { inOneDirectory, serverLog } from "../src/files.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
@@ -164,10 +166,13 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const failures = new PluginFailures();
 	const used = usedRunner(server, context);
 	const dirs = inOneDirectory(dataDir);
+	const { reader } = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
 	const runtime: ServerRuntime = {
+		config: reader,
 		dataDir,
 		stateDir: dirs.state,
 		cacheDir: dirs.cache,
+		modelCatalogOrigin: null,
 		// No environments plugin here: nothing reads it.
 		home: ids.folder(join(root, "home")),
 		machine: { user: userInfo().username, hostname: hostname() },
@@ -177,6 +182,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		worker: { entry: "", execArgv: [] },
 		workerIdleMs: idleMs,
 		workerScripts: async () => [],
+		excluded: () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("topology: no apply")),
 		// No apply and no runner here: its workers are hosts, which report nothing.
@@ -187,8 +193,12 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		supervised: false,
 		stop: () => {},
 		restart: () => {},
+		startCheck: () => Promise.reject(new Error("topology: no restart")),
+		failedStarts: [],
+		log: serverLog(dirs.state),
 		// No listener: no link to close.
 		closeLinks: () => {},
+		newPlugin: () => Promise.reject(new Error("topology: no plugin repositories")),
 	};
 	// Chord's HTTP component without a listener: its registries are served (the probe's route, `LinkOpened`).
 	const http = createHttp(server, { onError: (error) => errors.push({ kind: "http", error }) }, context);
@@ -240,6 +250,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			}
 			await http.close(context);
 			await server.close(context);
+			reader.close();
 			await store.close(context);
 			await rm(root, { recursive: true, force: true });
 		},

@@ -5,10 +5,10 @@
 // /v1/oauth/device`, then `POST /v1/oauth/token` answering `authorization_pending` until the case approves it; a start
 // may be failed with a sentinel in its `error_description`), the token endpoint's code exchange (a code exchanged
 // once, for the address it was issued for) and refreshes (each a new access token and refresh token; refused once the
-// case says so), and `GET /v1/context` for a current access token, naming whom it was granted for (a case may hold an
-// answer). Access tokens are `access-<n>`, or every one the bearer the case names (a sentinel it looks for wherever it
-// must never show, and the one token another stand-in's API takes). A case may also take a credential granted now
-// (`credential`), as pi-ai's sign-in keeps one. `signInRadius` signs a test's Pi in to it.
+// case says so, or its answer held), and `GET /v1/context` for a current access token, naming whom it was granted for
+// (a case may hold an answer). Access tokens are `access-<n>`, or every one the bearer the case names (a sentinel it
+// looks for wherever it must never show, and the one token another stand-in's API takes). A case may also take a
+// credential granted now (`credential`), as pi-ai's sign-in keeps one. `signInRadius` signs a test's Pi in to it.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -40,6 +40,8 @@ export type StandInOAuth = {
 	failDevice: string | undefined;
 	/** Holds the next `/v1/context` answer until it settles (one answer; cleared as it is taken). */
 	holdContext: Promise<void> | undefined;
+	/** Holds the next refresh's answer until it settles (one answer; cleared as it is taken). */
+	holdRefresh: Promise<void> | undefined;
 	/** How many `/v1/context` requests came. */
 	contexts(): number;
 	/** How long a new access token lasts, in seconds (the Pi takes it as expired a minute early). */
@@ -50,6 +52,10 @@ export type StandInOAuth = {
 	readonly redirects: string[];
 	/** How many refreshes were asked for. */
 	refreshes(): number;
+	/** Responses for organization rosters. An unlisted organization has an empty roster. */
+	readonly rosters: Map<string, { readonly status: number; readonly body: unknown }>;
+	/** Responses for organization groups. An unlisted organization has no groups. */
+	readonly groups: Map<string, { readonly status: number; readonly body: unknown }>;
 	/** The access tokens Radius takes now. */
 	readonly valid: Set<string>;
 	/** Approves the latest device code. */
@@ -94,12 +100,15 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 		user: USER,
 		failDevice: undefined,
 		holdContext: undefined,
+		holdRefresh: undefined,
 		contexts: () => contexts,
 		expiresIn: 3600,
 		refuseRefresh: false,
 		redirects: [],
 		refreshes: () => refreshed,
 		valid: new Set(),
+		rosters: new Map(),
+		groups: new Map(),
 		approve: () => {
 			if (latest !== undefined) devices.set(latest, "approved");
 		},
@@ -180,7 +189,10 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 						send(response, 400, { error: "invalid_grant" });
 						return true;
 					}
-					send(response, 200, grant());
+					const held = state.holdRefresh ?? Promise.resolve();
+					state.holdRefresh = undefined;
+					const granted = grant();
+					void held.then(() => send(response, 200, granted));
 					return true;
 				}
 				send(response, 400, { error: "unsupported_grant_type" });
@@ -202,6 +214,19 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 						organization: { id: owner.organization, name: ORGANIZATION_NAME },
 					}),
 				);
+				return true;
+			}
+			const roster = /^\/v1\/organizations\/([^/]+)\/(members|groups)$/.exec(url.pathname);
+			if (request.method === "GET" && roster !== null) {
+				const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+				const organization = decodeURIComponent(roster[1]!);
+				if (!state.valid.has(bearer) || owners.get(bearer)?.organization !== organization) {
+					send(response, 403, { error: "unauthorized" });
+					return true;
+				}
+				const [, , collection] = roster;
+				const answer = (collection === "members" ? state.rosters : state.groups).get(organization);
+				send(response, answer?.status ?? 200, answer?.body ?? { ok: true, [collection!]: [] });
 				return true;
 			}
 			return false;
