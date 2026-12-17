@@ -11,7 +11,7 @@ packages/ctrl/
 │   ├── SYSTEM-app.md   # the company's desktop app (ctrl-turn with modo "app"): one company, Markdown; threads only with hilos
 │   ├── threads-app.md  # the app's thread rules, added to SYSTEM-app.md when the turn has hilos
 │   ├── settings.json   # model, compaction, this package (no MCP: Ctrl+ is the `ctrl` command)
-│   ├── models.json     # Anthropic (coordinator and threads) and OpenCode Go (DeepSeek, kept as an option) through ctrl-agent's /llm
+│   ├── models.json     # Anthropic (coordinator) and OpenCode Go (DeepSeek V4.1 Flash, threads) through ctrl-agent's /llm
 ├── system/thread.md    # thread system prompt (not under prompts/: that folder is for prompt templates); thread-app.md in the app
 ├── extensions/         # orchestrator.ts (thread_*, send_file), memory.ts (coordinator-only, prune reminder); long shell output keeps pi's own 50 KB cut and "Full output: <path>" note, read on in parts as the prompts say
 ├── skills/             # cargar-factura, certificados, contratos, buscar-en-obra, historial, formularios; tablas, biblioteca (the app's own tools through ctrl)
