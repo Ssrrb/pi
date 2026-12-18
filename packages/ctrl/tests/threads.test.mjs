@@ -1,4 +1,4 @@
-// The coordinator's threads against a mock ctrl-agent: a thread runs on Haiku without the
+// The coordinator's threads against a mock ctrl-agent: a thread runs on DeepSeek V4.1 Flash without the
 // thread tools and reports to /agent/thread-done; the fifth is refused; a stopped one still reports.
 // Run: CTRL_PI_BIN=<path to pi 1.10.0> node --test packages/ctrl/tests/*.test.mjs
 import assert from "node:assert/strict";
@@ -35,7 +35,7 @@ const coordinatorMock = (thread) =>
 		},
 	});
 
-test("a thread runs on Haiku without the thread tools and reports with the turn's ticket", async () => {
+test("a thread runs on DeepSeek V4.1 Flash without the thread tools and reports with the turn's ticket", async () => {
 	const home = mkdtempSync(join(tmpdir(), "ctrl-threads-"));
 	const mock = await coordinatorMock(() => ({ text: "Factura 001-002-0000123 cargada." }));
 	try {
@@ -49,8 +49,8 @@ test("a thread runs on Haiku without the thread tools and reports with the turn'
 		assert.equal(report.auth, "Bearer ctrl1.test.token");
 		assert.match(report.run, /^[0-9a-f-]{36}$/);
 		const threadCall = mock.calls.find((c) => lastUserText(c.body).startsWith("[hilo "));
-		assert.equal(threadCall.provider, "anthropic");
-		assert.equal(threadCall.body.model, "claude-haiku-5-5");
+		assert.equal(threadCall.provider, "opencode-go");
+		assert.equal(threadCall.body.model, "deepseek-v4.1-flash");
 		const tools = declaredTools(threadCall.body);
 		assert.ok(tools.includes("bash"));
 		for (const name of ["thread_start", "thread_send", "thread_stop", "thread_list", "send_file"]) assert.ok(!tools.includes(name), name);
@@ -129,7 +129,8 @@ test("in the app with hilos, the coordinator starts threads, and they report to 
 		assert.equal(report.ticket, "chat-1");
 		assert.equal(report.auth, "Bearer app1.thread.token");
 		const threadCall = mock.calls.find((c) => lastUserText(c.body).startsWith("[hilo "));
-		assert.match(JSON.stringify(threadCall.body.system), /construction company Constructora Sur, in its desktop app/);
+		// DeepSeek speaks the OpenAI API: the system prompt is the first message
+		assert.match(JSON.stringify(threadCall.body.messages[0]), /construction company Constructora Sur, in its desktop app/);
 		const db = obraDb(home);
 		await until(() => db.prepare("select status from threads").get()?.status === "idle", "the thread to go idle", 10_000);
 		assert.equal(db.prepare("select chat from threads").get().chat, "chat-1");
