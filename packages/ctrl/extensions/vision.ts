@@ -204,15 +204,23 @@ export default function vision(pi: ExtensionAPI) {
 		x: Type.Number({ minimum: 0, maximum: 1, description: "Normalized 0..1 from the left of the original frame" }),
 		y: Type.Number({ minimum: 0, maximum: 1, description: "Normalized 0..1 from the top of the original frame" }),
 	});
+	const region = Type.Object({
+		frameId: Type.String({ description: "Frame id, e.g. f001" }),
+		bbox: Type.Array(Type.Number({ minimum: 0, maximum: 1 }), {
+			minItems: 4,
+			maxItems: 4,
+			description: "Normalized [x1, y1, x2, y2] box in 0..1 (x1 < x2, y1 < y2)",
+		}),
+	});
 
 	pi.registerTool({
 		name: "space_measure",
 		label: "Measure in the 3D space",
 		description:
-			"Estimate a distance (2 points, same or different frames) or a polygon's area (3-12 vertices in one frame) on a reconstructed scene. Returns the value with its uncertainty band and the annotated photo: check it before answering. An estimate, never a certifiable measurement.",
+			"Measure on the reconstructed MapAnything 3D point cloud (prefer area_ambiente, tamano_region, distancia_regiones over single points). Returns the value with its uncertainty band and annotated photo. NEVER invent referencia_contrato: use it only when an exact dimension comes from the Ctrl+ budget/contract/drawing or the user.",
 		parameters: Type.Object({
 			escenaId: Type.String({ description: "Id returned by space_reconstruct" }),
-			tipo: Type.String({ enum: ["distancia", "area_poligono"] }),
+			tipo: Type.String({ enum: ["distancia", "area_poligono", "tamano_region", "distancia_regiones", "area_ambiente"] }),
 			puntos: Type.Optional(Type.Array(point, { minItems: 2, maxItems: 2, description: "distancia only: both ends" })),
 			frameId: Type.Optional(Type.String({ description: "area_poligono only: frame holding the polygon" })),
 			vertices: Type.Optional(
@@ -222,10 +230,19 @@ export default function vision(pi: ExtensionAPI) {
 					description: "area_poligono only: normalized [x, y] vertices in order",
 				}),
 			),
+			region: Type.Optional(region),
+			regiones: Type.Optional(Type.Array(region, { minItems: 1, maxItems: 6 })),
+			regionA: Type.Optional(region),
+			regionB: Type.Optional(region),
 			referencia_contrato: Type.Optional(
 				Type.Object(
-					{ puntoA: point, puntoB: point, metrosReales: Type.Number({ exclusiveMinimum: 0 }) },
-					{ description: "A dimension known from the contract or drawing, marked on the photos, to calibrate the scale" },
+					{
+						puntoA: point,
+						puntoB: point,
+						metrosReales: Type.Number({ exclusiveMinimum: 0 }),
+						fuente: Type.Optional(Type.String({ description: "Literal source (e.g. 'presupuesto 03.01', 'plano A-1', 'usuario')" })),
+					},
+					{ description: "ONLY an exact dimension from the Ctrl+ budget/contract/drawing or the user; never guess" },
 				),
 			),
 		}),
