@@ -11,7 +11,7 @@ Con fotos o un video común del celular alcanza: no pidas cinta, marcadores, esc
 
 1. **Mirá:** hoja de contacto y cuadros originales con `visual_inspect` (skill vision). Anotá por rubro qué se ve ejecutado, parcial o sin empezar, y en qué cuadro.
 2. **Cruzá con Ctrl+:** `ctrl help evaluarAvanceObra` para los argumentos, y llamala con lo que viste. Las cantidades, montos y porcentajes salen de ahí, nunca de las fotos ni de tu memoria.
-3. **Proyectá:** `ctrl forecast` (TimesFM 2.5, skill pronosticar) para la curva de avance certificado. Si lo verificado a la vista es menor que lo certificado, mostrá las dos trayectorias y decí que la proyección de lo certificado no refleja esa diferencia.
+3. **Proyectá:** `evaluarAvanceObra` ya proyecta con TimesFM 2.5 las dos curvas (`certificadoHistorico` y `ajustadoVisual`) cuando hay historial certificado, con el desvío de plazo: mostralas y decí que la de lo certificado no refleja la diferencia con lo visto. `ctrl forecast` (skill pronosticar) queda para series sueltas o propias.
 
 ## 2. 3D solo si hace falta
 
