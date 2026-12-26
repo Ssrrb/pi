@@ -128,6 +128,63 @@ test("visual_inspect sends native ImageContent, caps the active visual window, a
 	}
 });
 
+test("space_reconstruct and space_measure return the annotated photo, managed by the visual window", async () => {
+	const home = mkdtempSync(join(tmpdir(), "ctrl-space-"));
+	const escenaId = "a".repeat(64);
+	const captureId = "cap_0123456789abcdef0123";
+	const image = (visualId) => ({ visualId, frameId: "f001", cropPx: [0, 0, 1, 1], mimeType: "image/jpeg", data: TINY_JPEG });
+	const measure = {
+		escenaId,
+		tipo: "distancia",
+		puntos: [
+			{ frameId: "f001", x: 0.2, y: 0.5 },
+			{ frameId: "f002", x: 0.8, y: 0.5 },
+		],
+	};
+	let measured = 0;
+	const script = [
+		{ tool: { name: "visual_inspect", input: { captureId, frames: [{ frameId: "f001" }] } } },
+		{ tool: { name: "space_reconstruct", input: { captureId } } },
+		{ tool: { name: "space_measure", input: measure } },
+		{ tool: { name: "space_measure", input: measure } },
+		{ text: "Unos 2,1 m (±12%)." },
+	];
+	const mock = await startMockCtrl({
+		tools: ({ name }) => {
+			if (name === "inspeccionarVisual") return { text: "cuadro", images: [image(`${captureId}:f001:full`)] };
+			if (name === "reconstruirEspacio") return { text: JSON.stringify({ escenaId, cuadros: ["f001", "f002"] }) };
+			if (name === "medirEspacio") {
+				measured++;
+				return { text: `distancia ${measured}: 2.1 m`, images: [image(`medicion:aaaaaaaaaaaa:0000000${measured}`)] };
+			}
+			return { status: 404, body: { error: "not found" } };
+		},
+		reply: () => script.shift(),
+	});
+	try {
+		const { code, out, err } = await runTurn(
+			home,
+			mock.url,
+			{ text: "¿Cuánto mide el vano?", platform: "App", chat: "chat-space", modo: "app", obra: { codigo: "", nombre: "Constructora Sur" } },
+			{ CTRL_VISUAL_WINDOW: "1" },
+		);
+		assert.equal(code, 0, err);
+		assert.equal(out.text, "Unos 2,1 m (±12%).");
+		assert.deepEqual(declaredTools(mock.calls[0].body).filter((t) => t.startsWith("space_")), ["space_reconstruct", "space_measure"]);
+		assert.equal(mock.toolCalls.length, 4);
+
+		// After the first measurement its annotated photo is the only inline image; the frame was archived
+		assert.equal(countAnthropicImages(mock.calls[3].body.messages), 1);
+		assert.match(JSON.stringify(mock.calls[3].body.messages), /visual archivado sin pérdida: cap_0123456789abcdef0123:f001:full/);
+
+		// After the second, the first measurement photo is archived too, pointing back to space_measure
+		assert.equal(countAnthropicImages(mock.calls[4].body.messages), 1);
+		assert.match(JSON.stringify(mock.calls[4].body.messages), /foto de medición archivada: medicion:aaaaaaaaaaaa:00000001.*space_measure/);
+	} finally {
+		await mock.close();
+	}
+});
+
 test("visual_inspect surfaces backend refusals cleanly without crashing the turn", async () => {
 	const home = mkdtempSync(join(tmpdir(), "ctrl-vision-err-"));
 	let step = 0;
@@ -148,14 +205,20 @@ test("visual_inspect surfaces backend refusals cleanly without crashing the turn
 		},
 	});
 	try {
-		const { code, out, err } = await runTurn(home, mock.url, {
-			text: "mirá cap_00000000000000000000",
-			platform: "App",
-			chat: "chat-vis-err",
-			modo: "app",
-			obra: { codigo: "", nombre: "Constructora Sur" },
-		});
+		const { code, out, err } = await runTurn(
+			home,
+			mock.url,
+			{
+				text: "mirá cap_00000000000000000000",
+				platform: "App",
+				chat: "chat-vis-err",
+				modo: "app",
+				obra: { codigo: "", nombre: "Constructora Sur" },
+			},
+			{ CTRL_SPACE_TOOLS: "0" },
+		);
 		assert.equal(code, 0, err);
+		assert.ok(!declaredTools(mock.calls[0].body).some((t) => t.startsWith("space_")));
 		assert.equal(out.text, "Captura no encontrada.");
 	} finally {
 		await mock.close();

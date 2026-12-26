@@ -82,7 +82,7 @@ const main = async () => {
 	rmSync(outbox, { force: true });
 	// The app keeps one session per chat (its chats are separate conversations); an obra has one coordinator
 	const session = input.modo === "app" ? `app-${chatId(input.chat)}` : "coordinator";
-	const ALLOWED_MODELS = new Set(["anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-5"]);
+	const ALLOWED_MODELS = new Set(["anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-5", "opencode-go/deepseek-v4.1-flash"]);
 	const modelArgs = input.model && ALLOWED_MODELS.has(input.model) ? ["--model", input.model] : [];
 	const reply = await withCoordinatorLock(
 		db,
